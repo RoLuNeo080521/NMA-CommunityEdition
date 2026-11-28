@@ -22,6 +22,7 @@ public class Witcher3Game : IGame, IGameData<Witcher3Game>
     public static string DisplayName => "The Witcher 3: Wild Hunt";
     public static Optional<Sdk.NexusModsApi.NexusModsGameId> NexusModsGameId => Sdk.NexusModsApi.NexusModsGameId.From(952);
 
+    // The store identifiers and executables come from Vortex: Nexus-Mods/vortex-games, game-witcher3/index.ts
     public StoreIdentifiers StoreIdentifiers { get; } = new(GameId)
     {
         // The base game, and the Game of the Year edition
