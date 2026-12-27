@@ -82,6 +82,7 @@ jobs:
         run: |
           dotnet --list-sdks
           dotnet --list-sdks | grep -q '^10\.' || { echo "::error::No .NET 10 SDK installed"; exit 1; }
+          dotnet --version
 
       - name: Install PupNet
         run: |
