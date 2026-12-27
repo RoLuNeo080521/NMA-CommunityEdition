@@ -1,3 +1,4 @@
+using System.Reflection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using NexusMods.Sdk;
@@ -19,6 +20,14 @@ internal class HandlerRegistration : BackgroundService
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        // Test hosts start this service too; registering from them points nxm:// links at the test binary.
+        var entryAssembly = Assembly.GetEntryAssembly()?.GetName().Name;
+        if (entryAssembly != "NMAcommunity.App")
+        {
+            _logger.LogInformation("Not registering the nxm handler from `{EntryAssembly}`, it isn't the app", entryAssembly);
+            return;
+        }
+
         try
         {
             await _osInterop.RegisterUriSchemeHandler(scheme: "nxm", cancellationToken: stoppingToken);
