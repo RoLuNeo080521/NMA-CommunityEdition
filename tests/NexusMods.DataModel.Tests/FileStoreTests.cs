@@ -84,4 +84,29 @@ public class FileStoreTests : ACyberpunkIsolatedGameTest<FileStoreTests>
 
         (await _fileStore.HaveFile(Hash.Zero)).Should().BeFalse(because: "file requested to be backed up doesn't exist in the archive due to bad hash");
     }
+
+    [Fact]
+    public async Task BackupFiles_RefusesFilesLargerThanTheFreeSpace()
+    {
+        var hash = Hash.From(0x5EEDBAC4F11E5u);
+        var bytes = "a file that claims to be 1 EiB"u8.ToArray();
+        using var streamFactory = new MemoryStreamFactory("huge.archive", new MemoryStream(bytes, writable: false));
+        var archivedFile = new ArchivedFileEntry(streamFactory, hash, Size.From(1UL << 60));
+
+        var act = () => _fileStore.BackupFiles([archivedFile], deduplicate: false);
+
+        (await act.Should().ThrowAsync<NotEnoughDiskSpaceException>()).Which.Required.Should().Be(Size.From(1UL << 60));
+        (await _fileStore.HaveFile(hash)).Should().BeFalse();
+    }
+
+    [Fact]
+    public void GetAvailableFreeSpace_ReadsTheDriveOfAFolder()
+    {
+        var folder = FileSystem.GetKnownPath(KnownPath.TempDirectory);
+
+        var available = NxFileStore.GetAvailableFreeSpace(folder);
+
+        available.Should().NotBeNull();
+        available!.Value.Value.Should().BeGreaterThan(0);
+    }
 }

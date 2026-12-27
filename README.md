@@ -1,6 +1,6 @@
 <div align="center">
   <h1>NMA Community Edition</h1>
-  <p><strong>A community fork of the Nexus Mods App, built for modding on Linux.</strong></p>
+  <p><strong>A community fork of the Nexus Mods App, built for modding on Linux, and available for Windows too.</strong></p>
   <p>
     <a href="https://github.com/RoLuNeo080521/NMA-CommunityEdition/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/RoLuNeo080521/NMA-CommunityEdition?sort=semver"></a>
     <a href="https://github.com/RoLuNeo080521/NMA-CommunityEdition/actions/workflows/tests.yml"><img alt="Tests" src="https://github.com/RoLuNeo080521/NMA-CommunityEdition/actions/workflows/tests.yml/badge.svg"></a>
@@ -14,7 +14,7 @@
 
 Nexus Mods [paused the Nexus Mods App](https://help.nexusmods.com/article/164-discontinuing-the-nexus-mods-app-faq) to focus on Vortex. Vortex is a Windows app, so Linux players lost their native mod manager.
 
-**NMA Community Edition** keeps the app going for them. It handles Steam and Proton, GOG and Epic games installed with Heroic, GOG games installed with Lutris, and Wine prefixes, and it ships as a single AppImage.
+**NMA Community Edition** keeps the app going for them. It handles Steam and Proton, GOG and Epic games installed with Heroic, GOG games installed with Lutris, and Wine prefixes, and it ships as a single AppImage. A Windows installer and zip are built from the same code.
 
 > This is an **unofficial fork**. It is not affiliated with, endorsed by or supported by Nexus Mods. All credit for the original application goes to the upstream team and contributors.
 
@@ -55,7 +55,11 @@ On Linux, NMA finds games installed with:
 - **Lutris** (GOG), native and Flatpak
 - **Wine prefixes** (GOG and Epic Games Store installs)
 
+On Windows, NMA finds games installed with **Steam**, **GOG** and the **Epic Games Launcher**.
+
 ## Install
+
+### Linux
 
 Download `NMAcommunity.App.x86_64.AppImage` from the [latest release](../../releases/latest), make it executable and run it:
 
@@ -66,6 +70,19 @@ chmod +x NMAcommunity.App.x86_64.AppImage
 
 - On a system without FUSE, run it with `APPIMAGE_EXTRACT_AND_RUN=1 ./NMAcommunity.App.x86_64.AppImage`.
 - Data lives in `~/.local/share/NMAcommunity.App/`, and logs in `~/.local/state/NMAcommunity.App/`. Both are separate from the official app, so the two can be installed side by side.
+
+### Windows
+
+Download one of these files from the [latest release](../../releases/latest):
+
+- `NMAcommunity.App.x64.exe`, the installer. It installs NMA for your user, without administrator rights.
+- `NMAcommunity.App-<version>.win-x64.zip`, to run NMA from any folder. Before extracting it, open its properties and tick **Unblock**, then run `NMAcommunity.App.exe` from the extracted folder.
+
+Neither file is signed, so Windows SmartScreen warns the first time you run them: click **More info**, then **Run anyway**.
+
+- Data and logs live in `%LOCALAPPDATA%\NMAcommunity.App\`, separate from the official app.
+- NMA leaves the Nexus Mods download links ("Mod Manager Download") to the mod manager that has them, such as Vortex, unless you turn on **Handle Nexus Mods download links** in the settings and restart. Vortex and Mod Organizer 2 take these links over when they start.
+- Don't copy the folder of the official app into NMA's: its settings would send NMA back to the official app's folders. To move from the official app, start from clean game files (remove your mods in the official app, or verify the game files in your launcher), then download your mods again from your download history on Nexus Mods.
 
 ## Roadmap
 
@@ -98,7 +115,7 @@ You need:
 NMA Community Edition is maintained by [RoLuNeo080521](https://github.com/RoLuNeo080521) with **[Claude Code](https://claude.com/claude-code)**, Anthropic's AI coding assistant. Since v1.1.0, the fork's fixes and features have been built together:
 
 - **Claude** tracks bugs down to their root cause, writes the fixes and their tests, and prepares the pull requests and release notes.
-- **The maintainer** decides what goes in, tests each release's AppImage and publishes it.
+- **The maintainer** decides what goes in, tests each release and publishes it.
 
 That partnership is what lets a one-person fork ship fixes this quickly. Commits written with Claude carry a `Co-Authored-By: Claude` trailer, and [`CLAUDE.md`](./CLAUDE.md) holds the project rules Claude works by.
 

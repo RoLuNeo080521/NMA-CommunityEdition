@@ -1329,6 +1329,7 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
         // TODO: This may be slow for very large games when other games/mods already exist.
         // Backup the files that are new or changed
         var archivedFiles = new ConcurrentBag<ArchivedFileEntry>();
+        var archivedPaths = new ConcurrentBag<(GamePath Path, Size Size)>();
         var pinnedFileHashes = new ConcurrentBag<Hash>();
         await Parallel.ForEachAsync(files, async (item, _) =>
             {
@@ -1350,6 +1351,7 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
                 };
 
                 archivedFiles.Add(archivedFile);
+                archivedPaths.Add((gamePath, archivedFile.Size));
                 
                 // TODO: We should only pin game files, not override files as well.
                 // This check does not work as intended because the winning files is going to be a Loadout one, not a game one.
@@ -1359,6 +1361,10 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
         );
 
         var totalSize = archivedFiles.Sum(static x => x.Size);
+        var largestFiles = string.Join(", ", archivedPaths
+            .OrderByDescending(static file => file.Size)
+            .Take(10)
+            .Select(static file => $"`{file.Path}` ({file.Size})"));
         if (totalSize > MaximumBackupSize)
         {
             var nodeSignatures = files
@@ -1371,18 +1377,23 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
             Logger.LogError(
                 """
                 Cannot backup {FileCount} files with total size {TotalSize}, which exceeds maximum of {MaximumSize}. 
+                Largest files: {LargestFiles}
                 Node signatures: 
                 {Signatures}
                 """,
                 archivedFiles.Count,
                 totalSize,
                 MaximumBackupSize,
+                largestFiles,
                 string.Join(Environment.NewLine, nodeSignatures.Select(sig => $"  - {sig.Signature}: {sig.FileCount} files"))
             );
             
             throw new Exception($"Cannot backup files, total size is {totalSize}, which is larger than the maximum of {MaximumBackupSize}");
         }
         
+        if (!archivedFiles.IsEmpty)
+            Logger.LogInformation("Backing up {FileCount} new or changed files of {TotalSize} from the game folders, the largest: {LargestFiles}", archivedFiles.Count, totalSize, largestFiles);
+
         // PERFORMANCE: We deduplicate above with the HaveFile call.
         await _fileStore.BackupFiles(archivedFiles, deduplicate: false);
 
