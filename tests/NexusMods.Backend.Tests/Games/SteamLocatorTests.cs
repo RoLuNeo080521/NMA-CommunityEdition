@@ -7,6 +7,8 @@ using NSubstitute;
 
 namespace NexusMods.Backend.Tests.Games;
 
+// Native and Proton Steam games, which the Linux Steam locator finds.
+[RunOn(TUnit.Core.Enums.OS.Linux)]
 public class SteamLocatorTests : IDisposable
 {
     private const uint AppId = 489830;

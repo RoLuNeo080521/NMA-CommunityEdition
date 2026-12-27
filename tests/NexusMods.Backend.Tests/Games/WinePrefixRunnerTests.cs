@@ -5,6 +5,8 @@ using NexusMods.Paths;
 
 namespace NexusMods.Backend.Tests.Games;
 
+// Running a program in a Wine prefix only happens on Linux.
+[RunOn(TUnit.Core.Enums.OS.Linux)]
 public class WinePrefixRunnerTests : IDisposable
 {
     private readonly AbsolutePath _home;

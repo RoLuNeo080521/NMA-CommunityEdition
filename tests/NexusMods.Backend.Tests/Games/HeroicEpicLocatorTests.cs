@@ -7,6 +7,8 @@ using NSubstitute;
 
 namespace NexusMods.Backend.Tests.Games;
 
+// The Heroic locators are only registered on Linux (ServiceExtensions.AddGameLocators).
+[RunOn(TUnit.Core.Enums.OS.Linux)]
 public class HeroicEpicLocatorTests : IDisposable
 {
     private const string AppName = "Ginger";
