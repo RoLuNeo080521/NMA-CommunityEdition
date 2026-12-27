@@ -162,7 +162,7 @@ jobs:
           $running = Get-Process -Name NMAcommunity.App -ErrorAction SilentlyContinue
 
           Write-Output "::group::Logs"
-          Get-ChildItem (Join-Path $env:LOCALAPPDATA "NMAcommunity.App") -Recurse -Filter *.log -ErrorAction SilentlyContinue |
+          Get-ChildItem (Join-Path $env:LOCALAPPDATA "NMAcommunity.App\Logs") -Recurse -Filter *.log -ErrorAction SilentlyContinue |
             ForEach-Object { Write-Output "== $($_.FullName)"; Get-Content $_.FullName -Tail 300 }
           foreach ($file in $stdout, $stderr) { Write-Output "== $file"; Get-Content $file -ErrorAction SilentlyContinue }
           Write-Output "::endgroup::"
