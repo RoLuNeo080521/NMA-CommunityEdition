@@ -33,6 +33,8 @@ public static class ServiceExtensions
         OSInformation.Shared.SwitchPlatform(
             onWindows: () =>
             {
+                // The Steam, GOG and Epic locators read where the launchers are installed from the registry
+                serviceCollection.TryAddSingleton<GameFinder.RegistryUtils.IRegistry>(GameFinder.RegistryUtils.WindowsRegistry.Shared);
                 serviceCollection.AddSingleton<IGameLocator, SteamLocator>();
                 serviceCollection.AddSingleton<IGameLocator, GOGLocator>();
                 serviceCollection.AddSingleton<IGameLocator, EGSLocator>();
