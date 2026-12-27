@@ -147,6 +147,8 @@ APPIMAGE_EXTRACT_AND_RUN=1 pupnet -y -k AppImage -p DefineConstants=INSTALLATION
 - `vulnerable-packages.yml` : chaque lundi et à la demande, échoue si un paquet NuGet, direct ou indirect, a une
   vulnérabilité connue (`dotnet list package --vulnerable --include-transitive`). Dependabot ne voit pas les
   dépendances indirectes.
+- Chaque workflow déclare ses propres droits (`permissions:`) : les « Workflow permissions » du dépôt peuvent
+  rester en lecture seule. Un nouveau workflow doit déclarer les siens.
 - Dependabot : NuGet une fois par mois, sans version majeure ni Avalonia (mise à jour à la main en testant
   l'interface) ; actions GitHub chaque semaine.
 
