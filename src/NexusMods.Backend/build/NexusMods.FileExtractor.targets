@@ -21,11 +21,17 @@
     <_UseSystemExtractor>true</_UseSystemExtractor>
   </PropertyGroup>
     
+  <!--
+    ExcludeFromSingleFile keeps the 7-Zip binaries next to the app when it's published as a single file, where
+    SevenZipExtractor runs them from: an executable can't run from inside the bundle. Without it, the .NET 11 SDK
+    leaves 7z.exe and 7z.dll out of a Windows publish altogether (warning NETSDK1236).
+  -->
   <ItemGroup Condition="'$(_UseSystemExtractor)' == '' Or '$(_UseSystemExtractor)' == 'false'">
     <!-- Copy all if platform not specified -->
     <None Condition="'$(PlatformTarget)' == 'AnyCPU' Or '$(PlatformTarget)' == ''" Include="$(MSBuildThisFileDirectory)../runtimes/**" Exclude="$(MSBuildThisFileDirectory)*.targets">
       <Link>runtimes\%(RecursiveDir)\%(Filename)%(Extension)</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
       <Visible>False</Visible>
     </None>
 
@@ -33,6 +39,7 @@
     <None Condition="'$(_NativeRuntime)' != '' And '$(PlatformTarget)' != 'AnyCPU' And '$(PlatformTarget)' != ''" Include="$(MSBuildThisFileDirectory)../runtimes/$(_NativeRuntime)/**" Exclude="$(MSBuildThisFileDirectory)*.targets">
       <Link>runtimes\$(_NativeRuntime)\native\%(Filename)%(Extension)</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
       <Visible>False</Visible>
     </None>
   </ItemGroup>

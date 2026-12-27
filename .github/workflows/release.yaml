@@ -1,7 +1,8 @@
 name: Release
 run-name: Release ${{ inputs.version }}
 
-# Builds the AppImage for the given version and publishes it as a GitHub release.
+# Builds the AppImage, the Windows installer and the Windows zip for the given version and publishes them as a GitHub
+# release.
 # The release notes must be committed beforehand as .github/release-notes/<version>.md.
 
 on:
@@ -69,8 +70,15 @@ jobs:
       AppVersion: ${{ needs.prepare.outputs.AppVersion }}
       Target: ${{ needs.prepare.outputs.TargetSha }}
 
+  build-windows:
+    needs: [ prepare ]
+    uses: ./.github/workflows/build-windows.yml
+    with:
+      AppVersion: ${{ needs.prepare.outputs.AppVersion }}
+      Target: ${{ needs.prepare.outputs.TargetSha }}
+
   release-github:
-    needs: [ prepare, build ]
+    needs: [ prepare, build, build-windows ]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -80,10 +88,12 @@ jobs:
         with:
           ref: ${{ needs.prepare.outputs.TargetSha }}
 
-      - name: Get AppImage
+      # nma-appimage, nma-windows-setup and nma-windows-zip
+      - name: Get the packages
         uses: actions/download-artifact@v7
         with:
-          name: nma-appimage
+          pattern: nma-*
+          merge-multiple: true
           path: dist
 
       - name: Create Release
@@ -95,5 +105,8 @@ jobs:
           body_path: .github/release-notes/${{ inputs.version }}.md
           draft: ${{ inputs.draft }}
           prerelease: ${{ inputs.prerelease }}
-          files: dist/*.AppImage
+          files: |
+            dist/*.AppImage
+            dist/*.exe
+            dist/*.zip
           fail_on_unmatched_files: true

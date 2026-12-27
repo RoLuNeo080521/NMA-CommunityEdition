@@ -16,12 +16,14 @@ Instructions pour Claude Code (et tout contributeur) travaillant sur ce dépôt.
 
 **NMA Community Edition** est un fork communautaire non officiel de
 [Nexus-Mods/NexusMods.App](https://github.com/Nexus-Mods/NexusMods.App), centré sur **Linux**
-(Steam/Proton, GOG via Heroic ou Lutris, Epic via Heroic, préfixes Wine) et distribué en **AppImage**.
+(Steam/Proton, GOG via Heroic ou Lutris, Epic via Heroic, préfixes Wine) et distribué en **AppImage**. Une
+version Windows (installateur et zip, non signés) est construite à partir du même code.
 
 - AppId `com.nmacommunity.app`, nom affiché `NMA Community Edition`, binaire `NMAcommunity.App`.
 - Application : `src/NexusMods.App/NexusMods.App.csproj`. Solution : `NexusMods.App.sln`.
-- Les projets ciblent `net10.0` (`Directory.Build.props`). `global.json` demande un SDK ≥ 10.0.100
-  (`rollForward: latestMajor`) et fait tourner `dotnet test` sur Microsoft.Testing.Platform (voir « Tests »).
+- Les projets ciblent `net10.0` (`Directory.Build.props`). `global.json` prend le SDK 10.0.x le plus récent
+  installé, jamais un SDK 11 (`rollForward: latestFeature`), et fait tourner `dotnet test` sur
+  Microsoft.Testing.Platform (voir « Tests »). Le SDK 11 retirait 7-Zip des paquets Windows.
 
 ## Vortex comme référence
 
@@ -107,7 +109,7 @@ grep -E "^failed |\) failed|^Handshake failures|^\s+(total|failed|succeeded|skip
 - Snapshots (Verify) : en cas d'écart, un `*.received.*` (ignoré par git) apparaît à côté du
   `*.verified.*`. Si le changement est voulu, renomme le `.received` en `.verified`.
 
-## Packaging (AppImage)
+## Packaging
 
 La configuration PupNet est dans `src/NexusMods.App/app.pupnet.conf`. Il faut :
 
@@ -129,20 +131,39 @@ APPIMAGE_EXTRACT_AND_RUN=1 pupnet -y -k AppImage -p DefineConstants=INSTALLATION
 - `APPIMAGE_EXTRACT_AND_RUN=1` lance `appimagetool` sans FUSE (CI, conteneurs).
 - La version vient de `AppVersionRelease` dans `app.pupnet.conf`, ou de `-v <version>`. Elle devient aussi
   la version de l'app, que le vérificateur de mises à jour compare aux tags des releases.
+- `DefineConstants` fixe la méthode d'installation (`INSTALLATION_METHOD_APPIMAGE`, `_INNO_SETUP` ou `_ARCHIVE`).
+  Le vérificateur de mises à jour propose le fichier de la release qui lui correspond : `.AppImage`, `.exe`, ou
+  un zip dont le nom contient `.win-`.
+
+### Windows
+
+`build-windows.yml` construit sous Windows l'installateur Inno Setup (`-k Setup`), qui demande le compilateur
+`iscc` d'Inno Setup et donc Windows, et le zip (`-k zip`). Sous Linux, seul le zip se construit :
+
+```bash
+cd src/NexusMods.App
+pupnet -y -k zip -r win-x64 -p DefineConstants=INSTALLATION_METHOD_ARCHIVE
+# -> src/NexusMods.App/Deploy/OUT/NMAcommunity.App-<version>.win-x64.zip
+```
+
+Rien n'est signé : SmartScreen avertit au premier lancement de l'installateur.
 
 ## CI (GitHub Actions)
 
 - `build-appimage.yml` : à chaque push (toutes branches), pour les PR venant d'un fork, à la demande, et appelé
   par `release.yaml`. Publie l'artifact `nma-appimage`.
+- `build-windows.yml` : mêmes déclencheurs, sous Windows. Publie l'installateur (`nma-windows-setup`) et le zip
+  (`nma-windows-zip`).
 - `tests.yml` : à chaque push qui touche au code et pour les PR venant d'un fork, avec la commande ci-dessus (plus
   `--timeout 20m`), sous Linux (`test`) et sous Windows (`test-windows`).
-- Les deux sautent les PR d'une branche du dépôt, déjà couvertes par le push de la branche. Sur une PR venant d'un
-  fork, ils testent la PR fusionnée dans `main`, avec un jeton en lecture seule et sans secrets.
-- `tests.yml` utilise le SDK .NET 10 des images `ubuntu-latest` et `windows-latest`. `build-appimage.yml`
-  installe d'abord le dernier SDK 10 avec `actions/setup-dotnet` : l'AppImage embarque le runtime que connaît
-  ce SDK, et celui de l'image a souvent quelques correctifs de retard. Si le CDN de Microsoft échoue (erreurs
-  409 déjà vues), il garde celui de l'image. Sans aucun SDK 10, une étape de vérification échoue avec un
-  message explicite.
+- Les trois sautent les PR d'une branche du dépôt, déjà couvertes par le push de la branche. Sur une PR venant
+  d'un fork, ils construisent ou testent la PR fusionnée dans `main`, avec un jeton en lecture seule et sans
+  secrets.
+- `tests.yml` utilise le SDK .NET 10 des images `ubuntu-latest` et `windows-latest`. `build-appimage.yml` et
+  `build-windows.yml` installent d'abord le dernier SDK 10 avec `actions/setup-dotnet` : l'app embarque le
+  runtime que connaît ce SDK, et celui de l'image a souvent quelques correctifs de retard. Si le CDN de
+  Microsoft échoue (erreurs 409 déjà vues), ils gardent celui de l'image. Sans aucun SDK 10, une étape de
+  vérification échoue avec un message explicite.
 - `labels.yml` : crée ou met à jour les labels de `.github/labels.json` quand ce fichier change sur `main`, ou
   à la demande. Un label utilisé par un modèle d'issue, dependabot ou un workflow doit y figurer : sinon les
   modèles d'issues et dependabot l'ignorent.
@@ -169,6 +190,6 @@ une majeure (2.0.0) pour un changement qui casse l'existant (données plus lisib
    - met `AppVersionRelease` à `X.Y.Z[1]` dans `src/NexusMods.App/app.pupnet.conf`.
 2. Une fois la PR mergée, lance **Actions → Release** avec `vX.Y.Z`. Le `v` doit être minuscule : les
    versions 1.1.0 et antérieures de l'app ne reconnaissent pas un `V` majuscule. Le workflow refuse un tag
-   existant ou des notes absentes, compile l'AppImage du commit visé avec cette version et crée la release
-   avec l'AppImage seule (en brouillon par défaut).
-3. Teste l'AppImage du brouillon, puis publie la release.
+   existant ou des notes absentes, compile l'AppImage, l'installateur et le zip Windows du commit visé avec
+   cette version et crée la release avec ces trois fichiers (en brouillon par défaut).
+3. Teste l'AppImage, et si possible l'installateur Windows, du brouillon, puis publie la release.

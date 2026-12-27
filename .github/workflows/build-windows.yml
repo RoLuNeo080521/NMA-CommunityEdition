@@ -1,0 +1,153 @@
+name: Build Windows
+
+# Windows build of the NMA Community Edition fork: produces, from src/NexusMods.App/app.pupnet.conf, the Inno Setup
+# installer (NMAcommunity.App.x64.exe) and a zip of the app (NMAcommunity.App-<version>.win-x64.zip). Publishes them
+# as the "nma-windows-setup" and "nma-windows-zip" artifacts. Neither is signed: Windows SmartScreen warns about them.
+# Also called by release.yaml with the release version and commit.
+
+on:
+  push:
+    branches: [ "**" ]
+  # The pushes above don't cover pull requests from forks: build their packages too, to test them by hand. Their runs get
+  # a read-only token and no secrets, and GitHub can ask a maintainer to approve them (Settings > Actions > General).
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      AppVersion:
+        description: "Version passed to PupNet (-v), e.g. 1.2.0. Default: AppVersionRelease from app.pupnet.conf"
+        type: string
+        required: false
+        default: ""
+      Target:
+        description: "Git ref to build. Default: the commit that triggered the workflow"
+        type: string
+        required: false
+        default: ""
+
+# Called by release.yaml, github.workflow is "Release" here as in build-appimage.yml: the suffix keeps the two builds of
+# a release in different groups, so that one doesn't cancel the other.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-windows
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  ProjectDir: "src/NexusMods.App"
+  PupNetVersion: "1.10.0"
+  DOTNET_NOLOGO: "true"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+
+jobs:
+  build-windows:
+    # The push of a branch of this repository already builds its pull request
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The installation method tells the in-app update checker which release file to offer.
+          - kind: Setup
+            artifact: nma-windows-setup
+            installationMethod: INSTALLATION_METHOD_INNO_SETUP
+            files: "*.exe"
+          - kind: zip
+            artifact: nma-windows-zip
+            installationMethod: INSTALLATION_METHOD_ARCHIVE
+            files: "*.zip"
+    name: build-windows (${{ matrix.kind }})
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.Target || github.sha }}
+          submodules: recursive
+
+      # As in build-appimage.yml: the app embeds the newest .NET runtime the building SDK knows, so install the latest
+      # .NET 10 SDK, and keep the runner's if Microsoft's CDN fails.
+      - name: Install the latest .NET 10 SDK
+        uses: actions/setup-dotnet@v5
+        continue-on-error: true
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Check .NET 10
+        run: |
+          dotnet --list-sdks
+          dotnet --list-sdks | grep -q '^10\.' || { echo "::error::No .NET 10 SDK installed"; exit 1; }
+          dotnet --version
+
+      - name: Install PupNet
+        run: |
+          dotnet tool install --global KuiperZone.PupNet --version "$PupNetVersion"
+          cygpath -w "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
+
+      # PupNet builds the installer with the Inno Setup compiler, iscc, which it expects in $PATH.
+      - name: Install Inno Setup
+        if: matrix.kind == 'Setup'
+        shell: pwsh
+        run: |
+          function Find-Iscc {
+            Get-ChildItem "${env:ProgramFiles(x86)}\Inno Setup*\ISCC.exe", "$env:ProgramFiles\Inno Setup*\ISCC.exe" -ErrorAction SilentlyContinue |
+              Select-Object -First 1
+          }
+          $iscc = Find-Iscc
+          if (-not $iscc) {
+            choco install innosetup --yes --no-progress
+            $iscc = Find-Iscc
+          }
+          if (-not $iscc) {
+            Write-Output "::error::Inno Setup's ISCC.exe not found"
+            exit 1
+          }
+          Write-Output "Using $($iscc.FullName)"
+          Add-Content -Path $env:GITHUB_PATH -Value $iscc.DirectoryName
+          # ISCC.exe is there: don't fail on choco's exit code, such as 3010 (reboot required)
+          exit 0
+
+      - name: Create ${{ matrix.kind }}
+        working-directory: ${{ env.ProjectDir }}
+        env:
+          AppVersion: ${{ inputs.AppVersion }}
+          Kind: ${{ matrix.kind }}
+          InstallationMethod: ${{ matrix.installationMethod }}
+        run: |
+          args=(-y -k "$Kind" -p "DefineConstants=$InstallationMethod")
+          # The version also becomes the app's own version, which the in-app update checker compares to release tags.
+          if [[ -n "$AppVersion" ]]; then
+            args+=(-v "$AppVersion")
+          fi
+          pupnet "${args[@]}" 2>&1 | tee pupnet.log
+
+      # The app extracts mod archives with runtimes/win-x64/native/7z.exe, which the .NET 11 SDK once left out of the
+      # single-file publish (see src/NexusMods.Backend/build/NexusMods.FileExtractor.targets).
+      - name: Check that 7-Zip is packaged
+        working-directory: ${{ env.ProjectDir }}
+        env:
+          Kind: ${{ matrix.kind }}
+        run: |
+          if [[ "$Kind" == zip ]]; then
+            listing=$(python -c "import sys, zipfile; print('\n'.join(n.replace('\\\\', '/') for n in zipfile.ZipFile(sys.argv[1]).namelist()))" Deploy/OUT/*.zip)
+          else
+            # Inno Setup prints every file it packs
+            listing=$(grep 'Compressing:' pupnet.log | tr '\\' '/')
+          fi
+          for file in runtimes/win-x64/native/7z.exe runtimes/win-x64/native/7z.dll; do
+            grep -qF "$file" <<<"$listing" || { echo "::error::$file is missing from the $Kind package"; exit 1; }
+          done
+          echo "7-Zip is in the $Kind package"
+
+      - name: Upload ${{ matrix.kind }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ env.ProjectDir }}/Deploy/OUT/${{ matrix.files }}
+          if-no-files-found: error
+          retention-days: 14
