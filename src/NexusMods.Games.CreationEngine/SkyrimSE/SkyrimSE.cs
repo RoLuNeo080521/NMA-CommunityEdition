@@ -15,6 +15,7 @@ using NexusMods.Games.CreationEngine.Abstractions;
 using NexusMods.Games.CreationEngine.Emitters;
 using NexusMods.Games.CreationEngine.Installers;
 using NexusMods.Games.FOMOD;
+using NexusMods.Games.Generic.Emitters;
 using NexusMods.Hashing.xxHash3;
 using NexusMods.Paths;
 using NexusMods.Sdk.FileStore;
@@ -64,6 +65,7 @@ public class SkyrimSE : ICreationEngineGame, IGameData<SkyrimSE>
         DiagnosticEmitters =
         [
             new MissingMasterEmitter(this),
+            new MissingNexusRequirementsEmitter(provider),
         ];
 
         LibraryItemInstallers =

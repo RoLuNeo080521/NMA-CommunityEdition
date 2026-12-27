@@ -8,6 +8,7 @@ using NexusMods.Abstractions.Library.Installers;
 using NexusMods.Abstractions.Loadouts.Synchronizers;
 using NexusMods.Games.FileHashes.Emitters;
 using NexusMods.Games.FOMOD;
+using NexusMods.Games.Generic.Emitters;
 using NexusMods.Games.RedEngine.Cyberpunk2077.Emitters;
 using NexusMods.Games.RedEngine.Cyberpunk2077.SortOrder;
 using NexusMods.Games.RedEngine.ModInstallers;
@@ -62,6 +63,8 @@ public class Cyberpunk2077Game : IGame, IGameData<Cyberpunk2077Game>
             new NoWayToSourceFilesOnDisk(),
             new UndeployableLoadoutDueToMissingGameFiles(provider),
             new PatternBasedDependencyEmitter(PatternDefinitions.Definitions, provider),
+            // The pattern-based emitter already reports its frameworks missing, from the files of the mods
+            new MissingNexusRequirementsEmitter(provider, requirementsCheckedElsewhere: PatternDefinitions.Definitions.Select(pattern => pattern.ModId)),
             new MissingProtontricksForRedModEmitter(provider),
             new MissingRedModEmitter(),
             new RedModDeployFailedEmitter(),
