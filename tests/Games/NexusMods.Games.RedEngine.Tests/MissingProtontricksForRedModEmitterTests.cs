@@ -59,7 +59,7 @@ public class MissingProtontricksForRedModEmitterTests(ITestOutputHelper helper) 
         await redModTool.WriteAllTextAsync("");
     }
 
-    [Fact]
+    [LinuxOnlyFact]
     public async Task SteamGameWithRedMods_WithoutProtontricks_TellsToInstallIt()
     {
         var loadout = await CreateLoadout();
@@ -71,7 +71,7 @@ public class MissingProtontricksForRedModEmitterTests(ITestOutputHelper helper) 
         diagnostics.Should().ContainSingle().Which.Title.Should().Be("Protontricks is not installed");
     }
 
-    [Fact]
+    [LinuxOnlyFact]
     public async Task WithoutRedMods_DoesNotNeedProtontricks()
     {
         var loadout = await CreateLoadout();
@@ -82,7 +82,7 @@ public class MissingProtontricksForRedModEmitterTests(ITestOutputHelper helper) 
         diagnostics.Should().BeEmpty();
     }
 
-    [Fact]
+    [LinuxOnlyFact]
     public async Task WithoutRedModTool_LeavesItToMissingRedModEmitter()
     {
         var loadout = await CreateLoadout();

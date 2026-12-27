@@ -97,6 +97,9 @@ grep -E "^failed |\) failed|^Handshake failures|^\s+(total|failed|succeeded|skip
   marqués `[Trait("RequiresNetworking", "True")]` (réseau, parfois une clé `NEXUS_API_KEY`) ou
   `[Trait("FlakeyTest", "True")]` (en TUnit : `[Property(...)]`). Marque ainsi tout nouveau test qui fait
   un appel HTTP réel. `--ignore-exit-code 8` évite l'échec d'un projet dont le filtre exclut tous les tests.
+- Un test d'une fonction propre à Linux (préfixes Wine, Heroic, Lutris, Proton, protontricks) se marque
+  `[RunOn(TUnit.Core.Enums.OS.Linux)]` en TUnit, ou `[LinuxOnlyFact]` (dans `NexusMods.Games.TestFramework`)
+  en xunit. Sous Windows, il est compté comme ignoré.
 - `tests/Directory.Build.targets` lance les tests depuis leur dossier de sortie, comme VSTest : des tests
   lisent leurs ressources par un chemin relatif.
 - Une bibliothèque d'aide sous `tests/` qui référence xunit doit déclarer `<IsTestProject>false</IsTestProject>`,
@@ -132,13 +135,14 @@ APPIMAGE_EXTRACT_AND_RUN=1 pupnet -y -k AppImage -p DefineConstants=INSTALLATION
 - `build-appimage.yml` : à chaque push (toutes branches), pour les PR venant d'un fork, à la demande, et appelé
   par `release.yaml`. Publie l'artifact `nma-appimage`.
 - `tests.yml` : à chaque push qui touche au code et pour les PR venant d'un fork, avec la commande ci-dessus (plus
-  `--timeout 20m`).
+  `--timeout 20m`), sous Linux (`test`) et sous Windows (`test-windows`).
 - Les deux sautent les PR d'une branche du dépôt, déjà couvertes par le push de la branche. Sur une PR venant d'un
   fork, ils testent la PR fusionnée dans `main`, avec un jeton en lecture seule et sans secrets.
-- `tests.yml` utilise le SDK .NET 10 de l'image `ubuntu-latest`. `build-appimage.yml` installe d'abord le
-  dernier SDK 10 avec `actions/setup-dotnet` : l'AppImage embarque le runtime que connaît ce SDK, et celui de
-  l'image a souvent quelques correctifs de retard. Si le CDN de Microsoft échoue (erreurs 409 déjà vues), il
-  garde celui de l'image. Sans aucun SDK 10, une étape de vérification échoue avec un message explicite.
+- `tests.yml` utilise le SDK .NET 10 des images `ubuntu-latest` et `windows-latest`. `build-appimage.yml`
+  installe d'abord le dernier SDK 10 avec `actions/setup-dotnet` : l'AppImage embarque le runtime que connaît
+  ce SDK, et celui de l'image a souvent quelques correctifs de retard. Si le CDN de Microsoft échoue (erreurs
+  409 déjà vues), il garde celui de l'image. Sans aucun SDK 10, une étape de vérification échoue avec un
+  message explicite.
 - `labels.yml` : crée ou met à jour les labels de `.github/labels.json` quand ce fichier change sur `main`, ou
   à la demande. Un label utilisé par un modèle d'issue, dependabot ou un workflow doit y figurer : sinon les
   modèles d'issues et dependabot l'ignorent.

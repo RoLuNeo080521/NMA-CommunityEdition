@@ -3,6 +3,8 @@ using NexusMods.Paths;
 
 namespace NexusMods.Backend.Tests.Games;
 
+// Wine prefixes only exist on Linux: NexusMods.Paths refuses their path mappings on Windows.
+[RunOn(TUnit.Core.Enums.OS.Linux)]
 public class GameWinePrefixTests : IDisposable
 {
     private readonly AbsolutePath _folder;

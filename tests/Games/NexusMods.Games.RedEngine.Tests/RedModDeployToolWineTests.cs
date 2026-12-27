@@ -47,7 +47,7 @@ public class RedModDeployToolWineTests : AIsolatedGameTest<RedModDeployToolWineT
 
     private AbsolutePath DeployScript => _winePrefixRunner.WinePrefixDirectoryPath.Combine("drive_c/redmod-deploy.bat");
 
-    [Fact]
+    [LinuxOnlyFact]
     public async Task RunsRedModInThePrefixOfTheGame()
     {
         var loadout = await CreateLoadout();
@@ -67,7 +67,7 @@ public class RedModDeployToolWineTests : AIsolatedGameTest<RedModDeployToolWineT
         (await DeployScript.ReadAllTextAsync()).Should().Contain($"\"Z:{redMod.ToString().Replace('/', '\\')}\" deploy -force -modlist=C:\\modlist.txt -root=\"{root}\"");
     }
 
-    [Fact]
+    [LinuxOnlyFact]
     public async Task WithoutTheWineBuild_SkipsRedMod()
     {
         _winePrefixRunner.HasWine = false;
