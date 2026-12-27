@@ -123,7 +123,25 @@ jobs:
           if [[ -n "$AppVersion" ]]; then
             args+=(-v "$AppVersion")
           fi
-          pupnet "${args[@]}"
+          pupnet "${args[@]}" 2>&1 | tee pupnet.log
+
+      # The app extracts mod archives with runtimes/win-x64/native/7z.exe, which the .NET 11 SDK once left out of the
+      # single-file publish (see src/NexusMods.Backend/build/NexusMods.FileExtractor.targets).
+      - name: Check that 7-Zip is packaged
+        working-directory: ${{ env.ProjectDir }}
+        env:
+          Kind: ${{ matrix.kind }}
+        run: |
+          if [[ "$Kind" == zip ]]; then
+            listing=$(python -c "import sys, zipfile; print('\n'.join(n.replace('\\\\', '/') for n in zipfile.ZipFile(sys.argv[1]).namelist()))" Deploy/OUT/*.zip)
+          else
+            # Inno Setup prints every file it packs
+            listing=$(grep 'Compressing:' pupnet.log | tr '\\' '/')
+          fi
+          for file in runtimes/win-x64/native/7z.exe runtimes/win-x64/native/7z.dll; do
+            grep -qF "$file" <<<"$listing" || { echo "::error::$file is missing from the $Kind package"; exit 1; }
+          done
+          echo "7-Zip is in the $Kind package"
 
       - name: Upload ${{ matrix.kind }}
         uses: actions/upload-artifact@v6
