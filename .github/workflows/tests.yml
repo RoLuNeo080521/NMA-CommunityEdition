@@ -1,6 +1,6 @@
 name: Tests
 
-# Runs the test suite on Linux, without the tests that need network access or are known to be flaky.
+# Runs the test suite on Linux and Windows, without the tests that need network access or are known to be flaky.
 
 on:
   push:
@@ -81,3 +81,29 @@ jobs:
       - name: Disk space (end)
         if: always()
         run: df -h
+
+  test-windows:
+    # The push of a branch of this repository already tests its pull request
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: windows-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+
+      - name: Check .NET 10
+        run: |
+          dotnet --list-sdks
+          dotnet --list-sdks | grep -q '^10\.' || { echo "::error::No .NET 10 SDK on the runner image"; exit 1; }
+          dotnet --version
+
+      - name: Build
+        run: dotnet build --configuration Release
+
+      - name: Test
+        run: dotnet test --configuration Release --no-build --treenode-filter "/**[(RequiresNetworking!=True)&(FlakeyTest!=True)]" --ignore-exit-code 8 --timeout 20m
