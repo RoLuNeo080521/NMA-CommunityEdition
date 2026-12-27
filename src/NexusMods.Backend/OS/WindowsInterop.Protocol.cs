@@ -30,7 +30,7 @@ internal partial class WindowsInterop
         return ValueTask.CompletedTask;
     }
 
-    private static string CreateProgId(string uriScheme) => $"NexusMods.App.{uriScheme}";
+    private static string CreateProgId(string uriScheme) => $"NMAcommunity.App.{uriScheme}";
 
     [SupportedOSPlatform("windows")]
     private void RegisterApplication(string uriScheme)
