@@ -1,0 +1,135 @@
+using System.Runtime.CompilerServices;
+using Microsoft.Extensions.DependencyInjection;
+using NexusMods.Abstractions.Diagnostics;
+using NexusMods.Abstractions.Diagnostics.Emitters;
+using NexusMods.Abstractions.Diagnostics.References;
+using NexusMods.Abstractions.Diagnostics.Values;
+using NexusMods.Abstractions.Loadouts;
+using NexusMods.Abstractions.Loadouts.Extensions;
+using NexusMods.Abstractions.NexusModsLibrary;
+using NexusMods.Abstractions.NexusWebApi;
+using NexusMods.Abstractions.Telemetry;
+using NexusMods.Sdk.Loadouts;
+using NexusMods.Sdk.NexusModsApi;
+
+namespace NexusMods.Games.Generic.Emitters;
+
+/// <summary>
+/// Warns when a mod from Nexus Mods requires another mod that the loadout doesn't have, or has disabled. The
+/// requirements are the ones the mod page lists on Nexus Mods.
+/// </summary>
+/// <remarks>
+/// Adapted from the mod requirements check of Vortex
+/// (Nexus-Mods/Vortex, src/renderer/src/extensions/health_check/checks/modRequirementsCheck.ts).
+/// </remarks>
+public class MissingNexusRequirementsEmitter : ILoadoutDiagnosticEmitter
+{
+    // Null where the Nexus Mods API isn't registered, as in the tests of other features
+    private readonly INexusModRequirements? _requirements;
+    private readonly HashSet<ModId> _requirementsCheckedElsewhere;
+
+    /// <param name="serviceProvider">The service provider.</param>
+    /// <param name="requirementsCheckedElsewhere">
+    /// Mod pages of the game whose absence another emitter of the game already reports: they aren't reported twice.
+    /// </param>
+    public MissingNexusRequirementsEmitter(IServiceProvider serviceProvider, IEnumerable<ModId>? requirementsCheckedElsewhere = null)
+    {
+        _requirements = serviceProvider.GetService<INexusModRequirements>();
+        _requirementsCheckedElsewhere = requirementsCheckedElsewhere?.ToHashSet() ?? [];
+    }
+
+    public async IAsyncEnumerable<Diagnostic> Diagnose(Loadout.ReadOnly loadout, [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        if (_requirements is null) yield break;
+
+        var mods = GetNexusMods(loadout);
+        if (mods.Length == 0) yield break;
+
+        // A requirement is met by any enabled mod from the required page, including one from a collection
+        var enabledModPages = mods
+            .Where(mod => mod.IsEnabled)
+            .Select(mod => mod.ModPage.Uid)
+            .ToHashSet();
+
+        // The mods to check, one per mod page. The mods of a collection aren't: its curator chose what it includes.
+        var modsToCheck = mods
+            .Where(mod => mod.IsEnabled && !mod.IsInReadOnlyCollection)
+            .DistinctBy(mod => mod.ModPage.Uid)
+            .ToArray();
+        if (modsToCheck.Length == 0) yield break;
+
+        var requirements = await _requirements.GetRequirements(modsToCheck.Select(mod => mod.ModPage.Uid).ToArray(), cancellationToken);
+
+        foreach (var mod in modsToCheck)
+        {
+            var modPage = mod.ModPage.Uid;
+            if (!requirements.TryGetValue(modPage, out var modRequirements)) continue;
+
+            foreach (var requirement in modRequirements.DistinctBy(requirement => requirement.ModPage))
+            {
+                // A loadout only holds mods of its game: a requirement from another game, or a tool of the site,
+                // can't be checked
+                if (!requirement.ModPage.GameId.Equals(modPage.GameId)) continue;
+                if (requirement.ModPage.Equals(modPage)) continue;
+                if (_requirementsCheckedElsewhere.Contains(requirement.ModPage.ModId)) continue;
+                if (enabledModPages.Contains(requirement.ModPage)) continue;
+
+                var disabledRequirement = mods.FirstOrDefault(other => other.ModPage.Uid.Equals(requirement.ModPage));
+                if (disabledRequirement is not null)
+                {
+                    yield return Diagnostics.CreateDisabledNexusRequirement(
+                        Mod: mod.Group.ToReference(loadout),
+                        RequiredMod: disabledRequirement.Group.ToReference(loadout)
+                    );
+                    continue;
+                }
+
+                yield return Diagnostics.CreateMissingNexusRequirement(
+                    Mod: mod.Group.ToReference(loadout),
+                    RequiredModName: requirement.Name,
+                    RequiredModLink: new NamedLink("Nexus Mods", NexusModsUrlBuilder.GetModUri(mod.ModPage.GameDomain, requirement.ModPage.ModId, campaign: NexusModsUrlBuilder.CampaignDiagnostics))
+                );
+            }
+        }
+    }
+
+    /// <summary>
+    /// The mods of the loadout that come from Nexus Mods, enabled or not, in the order they were added.
+    /// </summary>
+    private static NexusMod[] GetNexusMods(Loadout.ReadOnly loadout)
+    {
+        return LoadoutItem.FindByLoadout(loadout.Db, loadout)
+            .OfTypeLoadoutItemGroup()
+            .OfTypeLibraryLinkedLoadoutItem()
+            .Select(linkedItem => linkedItem.LibraryItem.TryGetAsNexusModsLibraryItem(out var nexusModsLibraryItem)
+                ? new NexusMod(
+                    linkedItem.AsLoadoutItemGroup(),
+                    nexusModsLibraryItem.ModPageMetadata,
+                    IsEnabled: linkedItem.AsLoadoutItemGroup().AsLoadoutItem().IsEnabled(),
+                    IsInReadOnlyCollection: IsInReadOnlyCollection(linkedItem.AsLoadoutItemGroup().AsLoadoutItem()))
+                : null)
+            .OfType<NexusMod>()
+            .OrderBy(mod => mod.Group.Id)
+            .ToArray();
+    }
+
+    /// <summary>
+    /// Whether the nearest collection of the item is read-only, like a collection installed from Nexus Mods.
+    /// </summary>
+    private static bool IsInReadOnlyCollection(LoadoutItem.ReadOnly item)
+    {
+        foreach (var parent in item.GetThisAndParents())
+        {
+            if (parent.TryGetAsLoadoutItemGroup(out var group) && group.TryGetAsCollectionGroup(out var collectionGroup))
+                return collectionGroup.IsReadOnly;
+        }
+
+        return false;
+    }
+
+    private record NexusMod(
+        LoadoutItemGroup.ReadOnly Group,
+        NexusModsModPageMetadata.ReadOnly ModPage,
+        bool IsEnabled,
+        bool IsInReadOnlyCollection);
+}
