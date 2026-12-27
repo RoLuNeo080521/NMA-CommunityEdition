@@ -144,6 +144,39 @@ jobs:
           done
           echo "7-Zip is in the $Kind package"
 
+      # Starts the zip's app on the runner's desktop and checks that it still runs a minute later. Prints its logs
+      # either way, and the errors Windows logged if it stopped.
+      - name: Check that the app starts
+        if: matrix.kind == 'zip'
+        shell: pwsh
+        working-directory: ${{ env.ProjectDir }}
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP "nma-start"
+          Expand-Archive -Path (Get-Item Deploy/OUT/*.zip).FullName -DestinationPath $dir -Force
+          $exe = Get-ChildItem $dir -Recurse -Filter NMAcommunity.App.exe | Select-Object -First 1
+          $stdout = Join-Path $env:RUNNER_TEMP "nma-stdout.txt"
+          $stderr = Join-Path $env:RUNNER_TEMP "nma-stderr.txt"
+          $process = Start-Process -FilePath $exe.FullName -WorkingDirectory $exe.DirectoryName -PassThru `
+            -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+          Start-Sleep -Seconds 60
+          $running = Get-Process -Name NMAcommunity.App -ErrorAction SilentlyContinue
+
+          Write-Output "::group::Logs"
+          Get-ChildItem (Join-Path $env:LOCALAPPDATA "NMAcommunity.App") -Recurse -Filter *.log -ErrorAction SilentlyContinue |
+            ForEach-Object { Write-Output "== $($_.FullName)"; Get-Content $_.FullName -Tail 300 }
+          foreach ($file in $stdout, $stderr) { Write-Output "== $file"; Get-Content $file -ErrorAction SilentlyContinue }
+          Write-Output "::endgroup::"
+
+          if ($running) {
+            Write-Output "The app still runs after 60 s"
+            $running | Stop-Process -Force
+            exit 0
+          }
+          Write-Output "::error::The app stopped within 60 s (exit code $($process.ExitCode))"
+          Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = '.NET Runtime', 'Application Error' } `
+            -MaxEvents 5 -ErrorAction SilentlyContinue | Format-List TimeCreated, ProviderName, Message
+          exit 1
+
       - name: Upload ${{ matrix.kind }}
         uses: actions/upload-artifact@v6
         with:
