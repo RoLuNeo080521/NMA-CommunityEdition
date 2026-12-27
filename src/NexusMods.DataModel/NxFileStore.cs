@@ -236,6 +236,9 @@ public class NxFileStore : IFileStore, IReadOnlyStreamSource
 
         if (filesToBackup.Count == 0) return;
 
+        var outputLocation = _archiveLocations.First();
+        EnsureFreeSpace(outputLocation, filesToBackup.Sum(kv => kv.Value.Item1.Size));
+
         foreach (var kv in filesToBackup)
         {
             var (hash, (fileToBackup, _)) = kv;
@@ -252,7 +255,7 @@ public class NxFileStore : IFileStore, IReadOnlyStreamSource
         _logger.LogDebug("Backing up {Count} files of {Size} in size", filesToBackup.Count, filesToBackup.Sum(kv => kv.Value.Item1.Size));
         var guid = Guid.NewGuid();
         var id = guid.ToString();
-        var outputPath = _archiveLocations.First().Combine(id).AppendExtension(KnownExtensions.Tmp);
+        var outputPath = outputLocation.Combine(id).AppendExtension(KnownExtensions.Tmp);
         var moved = false;
         try
         {
@@ -279,6 +282,39 @@ public class NxFileStore : IFileStore, IReadOnlyStreamSource
             {
                 try { outputPath.Delete(); } catch { /* best-effort cleanup */ }
             }
+        }
+    }
+
+    /// <summary>
+    /// Refuses a backup that can't fit on the drive of <paramref name="location"/>. On a full drive, the packer's
+    /// writes fail on its worker threads, and a tester's backup of 81 GB stalled there without an error. The archive
+    /// takes at most the size of its files: the packer stores the blocks that don't compress as they are.
+    /// </summary>
+    private void EnsureFreeSpace(AbsolutePath location, Size required)
+    {
+        var available = GetAvailableFreeSpace(location);
+        if (available is null)
+        {
+            _logger.LogDebug("Unable to read the free space on the drive of {Location}, backing up without checking it", location);
+            return;
+        }
+
+        if (available.Value < required) throw new NotEnoughDiskSpaceException(location, required, available.Value);
+    }
+
+    /// <summary>
+    /// The free space on the drive of <paramref name="location"/>, or null if the OS doesn't say, for example on a
+    /// network share.
+    /// </summary>
+    internal static Size? GetAvailableFreeSpace(AbsolutePath location)
+    {
+        try
+        {
+            return Size.FromLong(new DriveInfo(location.ToNativeSeparators(location.FileSystem.OS)).AvailableFreeSpace);
+        }
+        catch (Exception e) when (e is ArgumentException or IOException or UnauthorizedAccessException)
+        {
+            return null;
         }
     }
 
