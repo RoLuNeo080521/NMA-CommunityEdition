@@ -153,7 +153,8 @@ Rien n'est signé : SmartScreen avertit au premier lancement de l'installateur.
 - `build-appimage.yml` : à chaque push (toutes branches), pour les PR venant d'un fork, à la demande, et appelé
   par `release.yaml`. Publie l'artifact `nma-appimage`.
 - `build-windows.yml` : mêmes déclencheurs, sous Windows. Publie l'installateur (`nma-windows-setup`) et le zip
-  (`nma-windows-zip`).
+  (`nma-windows-zip`). Lance l'app du zip et échoue si elle ne tourne plus au bout d'une minute ; le journal de
+  l'étape montre alors les logs de l'app.
 - `tests.yml` : à chaque push qui touche au code et pour les PR venant d'un fork, avec la commande ci-dessus (plus
   `--timeout 20m`), sous Linux (`test`) et sous Windows (`test-windows`).
 - Les trois sautent les PR d'une branche du dépôt, déjà couvertes par le push de la branche. Sur une PR venant
