@@ -206,4 +206,82 @@ Only the files with different contents are counted. Mods that change the same th
             .AddValue<string>("Conflicts")
         )
         .Finish();
+
+    [DiagnosticTemplate]
+    [UsedImplicitly]
+    internal static IDiagnosticTemplate MissingRequiredFileTemplate = DiagnosticTemplateBuilder
+        .Start()
+        .WithId(new DiagnosticId(Source, number: 8))
+        .WithTitle("Missing Required File")
+        .WithSeverity(DiagnosticSeverity.Warning)
+        .WithSummary("'{Mod}' requires {RequiredMods}, which isn't installed")
+        .WithDetails("""
+On Nexus Mods, the file of **{Mod}** requires another file that isn't in the loadout. **{Mod}** may not work without it.
+
+### How to Resolve
+Download the file below and add it to the loadout. If there are several, only one of them is needed: choose the one for your version of the game.
+
+{RequiredFiles}
+
+### Technical Details
+The mod author lists the required files on Nexus Mods, with the versions that work.
+"""
+        )
+        .WithMessageData(messageBuilder => messageBuilder
+            .AddDataReference<LoadoutItemGroupReference>("Mod")
+            .AddValue<string>("RequiredMods")
+            .AddValue<string>("RequiredFiles")
+        )
+        .Finish();
+
+    [DiagnosticTemplate]
+    [UsedImplicitly]
+    internal static IDiagnosticTemplate DisabledRequiredFileTemplate = DiagnosticTemplateBuilder
+        .Start()
+        .WithId(new DiagnosticId(Source, number: 9))
+        .WithTitle("Disabled Required File")
+        .WithSeverity(DiagnosticSeverity.Warning)
+        .WithSummary("'{Mod}' requires '{RequiredMod}', which is disabled")
+        .WithDetails("""
+On Nexus Mods, the file of **{Mod}** requires **{RequiredMod}**, but **{RequiredMod}** is disabled in the loadout. **{Mod}** may not work without it.
+
+### How to Resolve
+Enable **{RequiredMod}**. If another version of it is enabled, disable that one.
+
+### Technical Details
+The mod author lists the required files on Nexus Mods, with the versions that work.
+"""
+        )
+        .WithMessageData(messageBuilder => messageBuilder
+            .AddDataReference<LoadoutItemGroupReference>("Mod")
+            .AddDataReference<LoadoutItemGroupReference>("RequiredMod")
+        )
+        .Finish();
+
+    [DiagnosticTemplate]
+    [UsedImplicitly]
+    internal static IDiagnosticTemplate RefusedVersionOfRequiredFileTemplate = DiagnosticTemplateBuilder
+        .Start()
+        .WithId(new DiagnosticId(Source, number: 10))
+        .WithTitle("Wrong Version of a Required File")
+        .WithSeverity(DiagnosticSeverity.Warning)
+        .WithSummary("'{Mod}' requires another version of '{RequiredMod}'")
+        .WithDetails("""
+On Nexus Mods, the file of **{Mod}** doesn't accept the version of **{RequiredMod}** that is in the loadout, {InstalledVersion}. **{Mod}** may not work with it.
+
+### How to Resolve
+1. Download {AcceptedFile}: it's the newest one that **{Mod}** accepts
+2. Add it to the loadout, in place of the version that you have
+
+### Technical Details
+The mod author lists the required files on Nexus Mods, with the versions that work. If **{RequiredMod}** is newer than what **{Mod}** accepts, there may also be an update of **{Mod}**.
+"""
+        )
+        .WithMessageData(messageBuilder => messageBuilder
+            .AddDataReference<LoadoutItemGroupReference>("Mod")
+            .AddDataReference<LoadoutItemGroupReference>("RequiredMod")
+            .AddValue<string>("InstalledVersion")
+            .AddValue<string>("AcceptedFile")
+        )
+        .Finish();
 }
