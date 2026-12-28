@@ -65,7 +65,7 @@ jobs:
         shell: bash
 
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.Target || github.sha }}
           submodules: recursive
@@ -73,7 +73,7 @@ jobs:
       # As in build-appimage.yml: the app embeds the newest .NET runtime the building SDK knows, so install the latest
       # .NET 10 SDK, and keep the runner's if Microsoft's CDN fails.
       - name: Install the latest .NET 10 SDK
-        uses: actions/setup-dotnet@v5
+        uses: actions/setup-dotnet@v6
         continue-on-error: true
         with:
           dotnet-version: "10.0.x"
@@ -178,7 +178,7 @@ jobs:
           exit 1
 
       - name: Upload ${{ matrix.kind }}
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.artifact }}
           path: ${{ env.ProjectDir }}/Deploy/OUT/${{ matrix.files }}

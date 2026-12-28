@@ -38,7 +38,7 @@ jobs:
       TargetSha: ${{ steps.validate.outputs.targetSha }}
 
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.target || github.sha }}
 
@@ -84,13 +84,13 @@ jobs:
       contents: write
 
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.prepare.outputs.TargetSha }}
 
       # nma-appimage, nma-windows-setup and nma-windows-zip
       - name: Get the packages
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           pattern: nma-*
           merge-multiple: true

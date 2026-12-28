@@ -52,7 +52,7 @@ jobs:
     timeout-minutes: 60
 
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.Target || github.sha }}
           submodules: recursive
@@ -64,7 +64,7 @@ jobs:
       # patches behind: install the latest .NET 10 SDK. Microsoft's CDN can be down (HTTP 409 on 2026-10-25), so keep
       # building with the runner's SDK if this fails.
       - name: Install the latest .NET 10 SDK
-        uses: actions/setup-dotnet@v5
+        uses: actions/setup-dotnet@v6
         continue-on-error: true
         with:
           dotnet-version: "10.0.x"
@@ -112,7 +112,7 @@ jobs:
           du -sh ~/.nuget/packages "$ProjectDir/bin" "$ProjectDir/obj" "$ProjectDir/Deploy" 2>/dev/null || true
 
       - name: Upload AppImage
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: nma-appimage
           path: ${{ env.ProjectDir }}/Deploy/OUT/*.AppImage
