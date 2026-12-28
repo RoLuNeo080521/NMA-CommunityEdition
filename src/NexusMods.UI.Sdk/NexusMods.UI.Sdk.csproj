@@ -21,6 +21,7 @@
         <PackageReference Include="Humanizer" />
         <PackageReference Include="LiveChartsCore.SkiaSharpView.Avalonia" />
         <PackageReference Include="Markdown.Avalonia.Tight" />
+        <PackageReference Include="Microsoft.Extensions.Hosting" VersionOverride="10.0.16" />
         <PackageReference Include="ObservableCollections.R3" />
         <PackageReference Include="Projektanker.Icons.Avalonia.MaterialDesign" />
         <PackageReference Include="QoiSharp" />
