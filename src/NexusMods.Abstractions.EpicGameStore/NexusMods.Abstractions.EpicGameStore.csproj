@@ -5,6 +5,7 @@
     <ItemGroup>
       <PackageReference Include="NexusMods.MnemonicDB.Abstractions" />
       <PackageReference Include="NexusMods.Paths" />
+      <PackageReference Include="System.Reactive" />
     </ItemGroup>
     
 </Project>
