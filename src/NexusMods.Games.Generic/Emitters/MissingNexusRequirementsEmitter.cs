@@ -16,7 +16,8 @@ namespace NexusMods.Games.Generic.Emitters;
 
 /// <summary>
 /// Warns when a mod from Nexus Mods requires another mod that the loadout doesn't have, or has disabled. The
-/// requirements are the ones the mod page lists on Nexus Mods.
+/// requirements are the ones the mod page lists on Nexus Mods. A requirement that its author describes as recommended or
+/// optional is only suggested.
 /// </summary>
 /// <remarks>
 /// Adapted from the mod requirements check of Vortex
@@ -65,7 +66,13 @@ public class MissingNexusRequirementsEmitter : ILoadoutDiagnosticEmitter
             var modPage = mod.ModPage.Uid;
             if (!requirements.TryGetValue(modPage, out var modRequirements)) continue;
 
-            foreach (var requirement in modRequirements.DistinctBy(requirement => requirement.ModPage))
+            // A page can list the same mod several times, with different notes: the strictest one counts
+            var requirementsByPage = modRequirements
+                .Select(requirement => (Requirement: requirement, Importance: NexusRequirementNote.GetImportance(requirement.Note)))
+                .OrderBy(tuple => tuple.Importance)
+                .DistinctBy(tuple => tuple.Requirement.ModPage);
+
+            foreach (var (requirement, importance) in requirementsByPage)
             {
                 // A loadout only holds mods of its game: a requirement from another game, or a tool of the site,
                 // can't be checked
@@ -74,21 +81,29 @@ public class MissingNexusRequirementsEmitter : ILoadoutDiagnosticEmitter
                 if (_requirementsCheckedElsewhere.Contains(requirement.ModPage.ModId)) continue;
                 if (enabledModPages.Contains(requirement.ModPage)) continue;
 
+                var modReference = mod.Group.ToReference(loadout);
+                var note = NexusRequirementNote.ToMarkdown(requirement.Note);
+
                 var disabledRequirement = mods.FirstOrDefault(other => other.ModPage.Uid.Equals(requirement.ModPage));
                 if (disabledRequirement is not null)
                 {
-                    yield return Diagnostics.CreateDisabledNexusRequirement(
-                        Mod: mod.Group.ToReference(loadout),
-                        RequiredMod: disabledRequirement.Group.ToReference(loadout)
-                    );
+                    var requiredMod = disabledRequirement.Group.ToReference(loadout);
+                    yield return importance switch
+                    {
+                        NexusRequirementImportance.Recommended => Diagnostics.CreateDisabledRecommendedNexusRequirement(modReference, requiredMod, note),
+                        NexusRequirementImportance.Optional => Diagnostics.CreateDisabledOptionalNexusRequirement(modReference, requiredMod, note),
+                        _ => Diagnostics.CreateDisabledNexusRequirement(modReference, requiredMod, note),
+                    };
                     continue;
                 }
 
-                yield return Diagnostics.CreateMissingNexusRequirement(
-                    Mod: mod.Group.ToReference(loadout),
-                    RequiredModName: requirement.Name,
-                    RequiredModLink: new NamedLink("Nexus Mods", NexusModsUrlBuilder.GetModUri(mod.ModPage.GameDomain, requirement.ModPage.ModId, campaign: NexusModsUrlBuilder.CampaignDiagnostics))
-                );
+                var link = new NamedLink("Nexus Mods", NexusModsUrlBuilder.GetModUri(mod.ModPage.GameDomain, requirement.ModPage.ModId, campaign: NexusModsUrlBuilder.CampaignDiagnostics));
+                yield return importance switch
+                {
+                    NexusRequirementImportance.Recommended => Diagnostics.CreateMissingRecommendedNexusRequirement(modReference, requirement.Name, note, link),
+                    NexusRequirementImportance.Optional => Diagnostics.CreateMissingOptionalNexusRequirement(modReference, requirement.Name, note, link),
+                    _ => Diagnostics.CreateMissingNexusRequirement(modReference, requirement.Name, note, link),
+                };
             }
         }
     }

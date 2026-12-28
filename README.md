@@ -27,7 +27,8 @@ Nexus Mods [paused the Nexus Mods App](https://help.nexusmods.com/article/164-di
 - **Files in the Wine prefix**: for a game run with Proton, Heroic or Lutris, NMA puts what the game reads from AppData and Documents in the game's Wine prefix, where the game looks for it: the plugins.txt of Skyrim and Fallout 4, the mods of Baldur's Gate 3.
 - **REDmod with every Linux launcher**: NMA deploys the REDmods of Cyberpunk 2077 installed with Steam, Heroic or Lutris, in the game's Wine prefix, and tells you when REDmod fails.
 - **Cyberpunk 2077 mods where they belong**: Cyber Engine Tweaks mods go to the Cyber Engine Tweaks mods folder, even when they ship an `info.json` or are packed without their game path.
-- **Missing requirements**: for Cyberpunk 2077, Skyrim Special Edition, Fallout 4 and The Witcher 3, the health check warns when a mod needs another mod that its Nexus Mods page lists as a requirement, and that isn't installed or is disabled. Stardew Valley, Baldur's Gate 3 and Bannerlord keep their own dependency checks.
+- **Missing requirements**: for Cyberpunk 2077, Skyrim Special Edition, Fallout 4 and The Witcher 3, the health check warns when a mod needs another mod that its Nexus Mods page lists as a requirement, and that isn't installed or is disabled. A requirement that the mod author describes as recommended or optional is only a suggestion. Stardew Valley, Baldur's Gate 3 and Bannerlord keep their own dependency checks.
+- **File conflicts**: for every game, the health check lists the enabled mods that change the same files, and which one wins.
 - **The Play button follows the running game** on Linux, through launcher-to-game hand-offs.
 - **No telemetry.** No diagnostic or usage data is sent to Nexus Mods. The app identifies itself as NMA Community Edition to the Nexus Mods API.
 - **A missing game no longer breaks the app.** If a managed game is uninstalled or moved, its loadouts are hidden until the game is found again.

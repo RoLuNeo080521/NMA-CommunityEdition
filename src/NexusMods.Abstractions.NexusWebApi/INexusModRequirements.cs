@@ -8,7 +8,8 @@ namespace NexusMods.Abstractions.NexusWebApi;
 public interface INexusModRequirements
 {
     /// <summary>
-    /// Gets the requirements of the given mod pages. Requirements outside Nexus Mods aren't included.
+    /// Gets the requirements the given mod pages show. Requirements outside Nexus Mods aren't included, nor are the
+    /// file requirements: a mod page that only has those lists no requirements here.
     /// </summary>
     /// <remarks>
     /// The requirements are kept for a few hours, as they rarely change. A mod page whose requirements couldn't be
@@ -24,4 +25,8 @@ public interface INexusModRequirements
 /// </summary>
 /// <param name="ModPage">The required mod page.</param>
 /// <param name="Name">The name of the required mod.</param>
-public record NexusModRequirement(ModUid ModPage, string Name);
+/// <param name="Note">
+/// What the author of the mod wrote about the requirement, as free text, or an empty string. Nexus Mods has no other
+/// information on whether a requirement is optional.
+/// </param>
+public record NexusModRequirement(ModUid ModPage, string Name, string Note = "");

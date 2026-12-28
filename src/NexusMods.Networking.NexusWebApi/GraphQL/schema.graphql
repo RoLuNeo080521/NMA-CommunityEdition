@@ -1534,7 +1534,10 @@ type Mod {
     "The database ID for this mod."
     modId: Int!
     "Requirements of this mod"
-    modRequirements: ModRequirements!
+    modRequirements(
+        "When true, this mod's nexus and dlc requirements are omitted if it has migrated off the legacy mod-requirements system. Defaults to false."
+        skipDisabledRequirements: Boolean = false
+    ): ModRequirements!
     "Name of this mod"
     name: String!
     "URL for the main mod image"

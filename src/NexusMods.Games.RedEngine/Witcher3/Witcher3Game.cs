@@ -57,6 +57,7 @@ public class Witcher3Game : IGame, IGameData<Witcher3Game>
             new NoWayToSourceFilesOnDisk(),
             new UndeployableLoadoutDueToMissingGameFiles(provider),
             new MissingNexusRequirementsEmitter(provider),
+            new FileConflictsEmitter(),
         ];
 
         LibraryItemInstallers =
