@@ -4,6 +4,7 @@ using NexusMods.Abstractions.NexusWebApi;
 using NexusMods.Abstractions.NexusWebApi.DTOs.OAuth;
 using NexusMods.Abstractions.NexusWebApi.Types;
 using NexusMods.MnemonicDB.Abstractions;
+using NexusMods.Sdk.Threading;
 
 namespace NexusMods.Networking.NexusWebApi.Auth;
 
@@ -12,6 +13,9 @@ namespace NexusMods.Networking.NexusWebApi.Auth;
 /// </summary>
 public class OAuth2MessageFactory : BaseHttpMessageFactory, IAuthenticatingMessageFactory
 {
+    // Static because the service container creates one factory per interface
+    private static readonly SemaphoreSlim RefreshSemaphore = new(initialCount: 1, maxCount: 1);
+
     private readonly ILogger<OAuth2MessageFactory> _logger;
     private readonly OAuth _auth;
 
@@ -50,6 +54,11 @@ public class OAuth2MessageFactory : BaseHttpMessageFactory, IAuthenticatingMessa
     private async ValueTask<string?> GetOrRefreshToken(CancellationToken cancellationToken)
     {
         if (!JWTToken.TryFind(_conn.Db, out var token)) return null;
+        if (!token.HasExpired) return token.AccessToken;
+
+        // A refresh token only works once: requests sent at the same time have to share the new token
+        using var _ = await RefreshSemaphore.WaitAsyncDisposable(cancellationToken);
+        if (!JWTToken.TryFind(_conn.Db, out token)) return null;
         if (!token.HasExpired) return token.AccessToken;
 
         _logger.LogDebug("Refreshing expired OAuth token");

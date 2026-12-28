@@ -72,6 +72,7 @@ public static class Services
             .AddNexusModsLibraryModels()
             .AddSingleton<IGraphQlClient, GraphQlClient>()
             .AddSingleton<INexusModRequirements, NexusModRequirements>()
+            .AddSingleton<INexusFileRequirements, NexusFileRequirements>()
             .AddSingleton<NexusModsLibrary>()
             .AddAllSingleton<ILoginManager, LoginManager>()
             .AddAllSingleton<INexusApiClient, NexusApiClient>()

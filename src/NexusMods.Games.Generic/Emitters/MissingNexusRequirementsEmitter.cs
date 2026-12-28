@@ -16,8 +16,8 @@ namespace NexusMods.Games.Generic.Emitters;
 
 /// <summary>
 /// Warns when a mod from Nexus Mods requires another mod that the loadout doesn't have, or has disabled. The
-/// requirements are the ones the mod page lists on Nexus Mods. A requirement that its author describes as recommended or
-/// optional is only suggested.
+/// requirements are the ones the mod page and its files list on Nexus Mods. A requirement of a mod page that its author
+/// describes as recommended or optional is only suggested. The files also tell which versions they accept.
 /// </summary>
 /// <remarks>
 /// Adapted from the mod requirements check of Vortex
@@ -27,6 +27,7 @@ public class MissingNexusRequirementsEmitter : ILoadoutDiagnosticEmitter
 {
     // Null where the Nexus Mods API isn't registered, as in the tests of other features
     private readonly INexusModRequirements? _requirements;
+    private readonly INexusFileRequirements? _fileRequirements;
     private readonly HashSet<ModId> _requirementsCheckedElsewhere;
 
     /// <param name="serviceProvider">The service provider.</param>
@@ -36,13 +37,12 @@ public class MissingNexusRequirementsEmitter : ILoadoutDiagnosticEmitter
     public MissingNexusRequirementsEmitter(IServiceProvider serviceProvider, IEnumerable<ModId>? requirementsCheckedElsewhere = null)
     {
         _requirements = serviceProvider.GetService<INexusModRequirements>();
+        _fileRequirements = serviceProvider.GetService<INexusFileRequirements>();
         _requirementsCheckedElsewhere = requirementsCheckedElsewhere?.ToHashSet() ?? [];
     }
 
     public async IAsyncEnumerable<Diagnostic> Diagnose(Loadout.ReadOnly loadout, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        if (_requirements is null) yield break;
-
         var mods = GetNexusMods(loadout);
         if (mods.Length == 0) yield break;
 
@@ -52,16 +52,33 @@ public class MissingNexusRequirementsEmitter : ILoadoutDiagnosticEmitter
             .Select(mod => mod.ModPage.Uid)
             .ToHashSet();
 
-        // The mods to check, one per mod page. The mods of a collection aren't: its curator chose what it includes.
+        // The mods of a collection aren't checked: its curator chose what it includes
         var modsToCheck = mods
             .Where(mod => mod.IsEnabled && !mod.IsInReadOnlyCollection)
-            .DistinctBy(mod => mod.ModPage.Uid)
             .ToArray();
         if (modsToCheck.Length == 0) yield break;
 
-        var requirements = await _requirements.GetRequirements(modsToCheck.Select(mod => mod.ModPage.Uid).ToArray(), cancellationToken);
+        var fileRequirements = await GetFileRequirements(modsToCheck, cancellationToken);
+        if (_fileRequirements is not null)
+        {
+            var diagnostics = await NexusFileRequirementsCheck.Run(_fileRequirements, loadout, mods, fileRequirements, _requirementsCheckedElsewhere, cancellationToken);
+            foreach (var diagnostic in diagnostics)
+                yield return diagnostic;
+        }
 
-        foreach (var mod in modsToCheck)
+        if (_requirements is null) yield break;
+
+        // A mod page can list the same mod as its files, which are more precise: it isn't reported twice
+        var checkedByFile = fileRequirements
+            .SelectMany(tuple => tuple.Requirements
+                .SelectMany(requirement => requirement.AcceptedFiles)
+                .Select(file => (ModPage: tuple.Mod.ModPage.Uid, RequiredModPage: file.ModPage)))
+            .ToHashSet();
+
+        var modPagesToCheck = modsToCheck.DistinctBy(mod => mod.ModPage.Uid).ToArray();
+        var requirements = await _requirements.GetRequirements(modPagesToCheck.Select(mod => mod.ModPage.Uid).ToArray(), cancellationToken);
+
+        foreach (var mod in modPagesToCheck)
         {
             var modPage = mod.ModPage.Uid;
             if (!requirements.TryGetValue(modPage, out var modRequirements)) continue;
@@ -80,6 +97,7 @@ public class MissingNexusRequirementsEmitter : ILoadoutDiagnosticEmitter
                 if (requirement.ModPage.Equals(modPage)) continue;
                 if (_requirementsCheckedElsewhere.Contains(requirement.ModPage.ModId)) continue;
                 if (enabledModPages.Contains(requirement.ModPage)) continue;
+                if (checkedByFile.Contains((modPage, requirement.ModPage))) continue;
 
                 var modReference = mod.Group.ToReference(loadout);
                 var note = NexusRequirementNote.ToMarkdown(requirement.Note);
@@ -109,6 +127,22 @@ public class MissingNexusRequirementsEmitter : ILoadoutDiagnosticEmitter
     }
 
     /// <summary>
+    /// The requirements of the files of the mods, one mod per file. The files without any are left out.
+    /// </summary>
+    private async ValueTask<(NexusMod Mod, NexusFileRequirement[] Requirements)[]> GetFileRequirements(NexusMod[] modsToCheck, CancellationToken cancellationToken)
+    {
+        if (_fileRequirements is null) return [];
+
+        var mods = modsToCheck.DistinctBy(mod => mod.File.Uid).ToArray();
+        var requirements = await _fileRequirements.GetRequirements(mods.Select(mod => mod.File.Uid).ToArray(), cancellationToken);
+
+        return mods
+            .Select(mod => (Mod: mod, Requirements: requirements.GetValueOrDefault(mod.File.Uid, [])))
+            .Where(tuple => tuple.Requirements.Length > 0)
+            .ToArray();
+    }
+
+    /// <summary>
     /// The mods of the loadout that come from Nexus Mods, enabled or not, in the order they were added.
     /// </summary>
     private static NexusMod[] GetNexusMods(Loadout.ReadOnly loadout)
@@ -120,6 +154,7 @@ public class MissingNexusRequirementsEmitter : ILoadoutDiagnosticEmitter
                 ? new NexusMod(
                     linkedItem.AsLoadoutItemGroup(),
                     nexusModsLibraryItem.ModPageMetadata,
+                    nexusModsLibraryItem.FileMetadata,
                     IsEnabled: linkedItem.AsLoadoutItemGroup().AsLoadoutItem().IsEnabled(),
                     IsInReadOnlyCollection: IsInReadOnlyCollection(linkedItem.AsLoadoutItemGroup().AsLoadoutItem()))
                 : null)
@@ -141,10 +176,4 @@ public class MissingNexusRequirementsEmitter : ILoadoutDiagnosticEmitter
 
         return false;
     }
-
-    private record NexusMod(
-        LoadoutItemGroup.ReadOnly Group,
-        NexusModsModPageMetadata.ReadOnly ModPage,
-        bool IsEnabled,
-        bool IsInReadOnlyCollection);
 }
