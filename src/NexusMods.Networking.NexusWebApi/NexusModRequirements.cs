@@ -93,7 +93,7 @@ internal sealed class NexusModRequirements : INexusModRequirements
                 node => node.ModRequirements.NexusRequirements.Nodes
                     .Where(requirement => !requirement.ExternalRequirement)
                     .Select(requirement => TryParse(requirement.ModId, requirement.GameId, out var requiredModPage)
-                        ? new NexusModRequirement(requiredModPage, requirement.ModName)
+                        ? new NexusModRequirement(requiredModPage, requirement.ModName, requirement.Notes ?? string.Empty)
                         : null)
                     .OfType<NexusModRequirement>()
                     .ToArray()

@@ -75,6 +75,55 @@ public class MissingNexusRequirementsEmitterTests(ITestOutputHelper helper) : AC
         Format(diagnostic).Should().Be("'Some Mod' requires 'Some Framework', which is disabled");
     }
 
+    [Theory]
+    [InlineData("Not required but recommended", "'Some Mod' recommends 'Some Framework', which isn't installed")]
+    [InlineData("Optional", "'Some Mod' has an optional requirement, 'Some Framework', which isn't installed")]
+    public async Task RequirementNotNeededByItsNote_IsOnlySuggested(string note, string expectedSummary)
+    {
+        var loadout = await CreateLoadout();
+        await AddNexusMod(loadout, Mod, "Some Mod");
+        _requirements.Set(Mod, new NexusModRequirement(Framework, "Some Framework", note));
+
+        var diagnostic = (await Diagnose(loadout)).Should().ContainSingle().Which;
+
+        diagnostic.Severity.Should().Be(DiagnosticSeverity.Suggestion);
+        Format(diagnostic).Should().Be(expectedSummary);
+        FormatDetails(diagnostic).Should().Contain($"Note from the mod author: \"{note}\"");
+    }
+
+    [Theory]
+    [InlineData("Not required but recommended", "'Some Mod' recommends 'Some Framework', which is disabled")]
+    [InlineData("Optional", "'Some Mod' has an optional requirement, 'Some Framework', which is disabled")]
+    public async Task DisabledRequirementNotNeededByItsNote_IsOnlySuggested(string note, string expectedSummary)
+    {
+        var loadout = await CreateLoadout();
+        await AddNexusMod(loadout, Mod, "Some Mod");
+        await AddNexusMod(loadout, Framework, "Some Framework", disabled: true);
+        _requirements.Set(Mod, new NexusModRequirement(Framework, "Some Framework", note));
+
+        var diagnostic = (await Diagnose(loadout)).Should().ContainSingle().Which;
+
+        diagnostic.Severity.Should().Be(DiagnosticSeverity.Suggestion);
+        Format(diagnostic).Should().Be(expectedSummary);
+        FormatDetails(diagnostic).Should().Contain($"Note from the mod author: \"{note}\"");
+    }
+
+    [Fact]
+    public async Task RequirementListedSeveralTimes_IsReportedOnceWithTheStrictestNote()
+    {
+        var loadout = await CreateLoadout();
+        await AddNexusMod(loadout, Mod, "Some Mod");
+        _requirements.Set(Mod,
+            new NexusModRequirement(Framework, "Some Framework", "Optional"),
+            new NexusModRequirement(Framework, "Some Framework", "Required for the main file")
+        );
+
+        var diagnostic = (await Diagnose(loadout)).Should().ContainSingle().Which;
+
+        diagnostic.Severity.Should().Be(DiagnosticSeverity.Warning);
+        FormatDetails(diagnostic).Should().Contain("Note from the mod author: \"Required for the main file\"");
+    }
+
     [Fact]
     public async Task RequirementInTheLoadout_IsMet()
     {
@@ -166,6 +215,8 @@ public class MissingNexusRequirementsEmitterTests(ITestOutputHelper helper) : AC
     }
 
     private string Format(Diagnostic diagnostic) => diagnostic.FormatSummary(ServiceProvider.GetRequiredService<IDiagnosticWriter>());
+
+    private string FormatDetails(Diagnostic diagnostic) => diagnostic.FormatDetails(ServiceProvider.GetRequiredService<IDiagnosticWriter>());
 
     /// <summary>
     /// Adds a mod downloaded from the given Nexus Mods page to the loadout, in its own collection unless a parent is given.

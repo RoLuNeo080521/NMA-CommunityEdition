@@ -45,9 +45,9 @@ query QueryMod($modId: Int!, $gameId: Int!)
     }
 }
 
-# The mods each mod page lists as requirements. Without skipDisabledRequirements, the page-level requirements that an
-# author replaced with file requirements are included: the file requirements aren't in this API, and the page-level
-# ones mostly stay true.
+# The mods each mod page lists as requirements. skipDisabledRequirements leaves out the page-level requirements of
+# authors who moved to file requirements: the mod page doesn't show them anymore, and they may be outdated. The file
+# requirements aren't in this API.
 query QueryModsRequirements($uids: [ID!]!, $count: Int!)
 {
     modsByUid(uids: $uids, count: $count)
@@ -55,7 +55,7 @@ query QueryModsRequirements($uids: [ID!]!, $count: Int!)
         nodes
         {
             uid
-            modRequirements
+            modRequirements(skipDisabledRequirements: true)
             {
                 nexusRequirements
                 {
@@ -64,6 +64,7 @@ query QueryModsRequirements($uids: [ID!]!, $count: Int!)
                         modId
                         gameId
                         modName
+                        notes
                         externalRequirement
                     }
                 }
