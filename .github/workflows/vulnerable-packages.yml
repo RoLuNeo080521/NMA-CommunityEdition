@@ -21,7 +21,7 @@ jobs:
 
     steps:
       # The restore needs neither the SMAPI submodule nor games.json: both are only checked or downloaded when building.
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Restore
         run: dotnet restore
