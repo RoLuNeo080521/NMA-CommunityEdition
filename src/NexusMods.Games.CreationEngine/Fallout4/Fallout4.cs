@@ -66,6 +66,7 @@ public class Fallout4 : ICreationEngineGame, IGameData<Fallout4>
         [
             new MissingMasterEmitter(this),
             new MissingNexusRequirementsEmitter(provider),
+            new FileConflictsEmitter(),
         ];
 
         LibraryItemInstallers = 

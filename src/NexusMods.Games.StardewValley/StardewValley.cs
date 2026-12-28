@@ -8,6 +8,7 @@ using NexusMods.Abstractions.Library.Installers;
 using NexusMods.Abstractions.Loadouts.Synchronizers;
 using NexusMods.Games.FileHashes.Emitters;
 using NexusMods.Games.FOMOD;
+using NexusMods.Games.Generic.Emitters;
 using NexusMods.Games.StardewValley.Emitters;
 using NexusMods.Games.StardewValley.Installers;
 using NexusMods.Paths;
@@ -68,6 +69,7 @@ public class StardewValley : IGame, IGameData<StardewValley>
             serviceProvider.GetRequiredService<SMAPIModDatabaseCompatibilityDiagnosticEmitter>(),
             serviceProvider.GetRequiredService<VersionDiagnosticEmitter>(),
             serviceProvider.GetRequiredService<ModOverwritesGameFilesEmitter>(),
+            new FileConflictsEmitter(),
         ];
     }
 

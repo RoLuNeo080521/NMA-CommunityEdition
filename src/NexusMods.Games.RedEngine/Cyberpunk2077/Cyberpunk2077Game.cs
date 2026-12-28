@@ -65,6 +65,7 @@ public class Cyberpunk2077Game : IGame, IGameData<Cyberpunk2077Game>
             new PatternBasedDependencyEmitter(PatternDefinitions.Definitions, provider),
             // The pattern-based emitter already reports its frameworks missing, from the files of the mods
             new MissingNexusRequirementsEmitter(provider, requirementsCheckedElsewhere: PatternDefinitions.Definitions.Select(pattern => pattern.ModId)),
+            new FileConflictsEmitter(),
             new MissingProtontricksForRedModEmitter(provider),
             new MissingRedModEmitter(),
             new RedModDeployFailedEmitter(),

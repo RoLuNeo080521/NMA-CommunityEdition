@@ -177,4 +177,33 @@ Nexus Mods doesn't tell required, recommended and optional requirements apart: t
             .AddValue<string>("Note")
         )
         .Finish();
+
+    [DiagnosticTemplate]
+    [UsedImplicitly]
+    internal static IDiagnosticTemplate FileConflictsTemplate = DiagnosticTemplateBuilder
+        .Start()
+        .WithId(new DiagnosticId(Source, number: 7))
+        .WithTitle("File Conflicts")
+        .WithSeverity(DiagnosticSeverity.Suggestion)
+        .WithSummary("{ModCount} enabled mods change the same files")
+        .WithDetails("""
+Several enabled mods provide a different version of the same files. The game can only use one version of each file: the one of the mod that wins the conflict.
+
+This is often intended, as with a patch or a texture replacer, and then there is nothing to do. If one of the mods below doesn't work as expected, a conflict may be the reason.
+
+### Conflicts
+{Conflicts}
+
+### How to Resolve
+To choose which mod wins, open the **Rules** tab of your installed mods, then **File Conflicts**. The page lists the files of each conflict, and lets you move a mod so that it wins or loses. If you don't need one of the two mods, disable it.
+
+### Technical Details
+Only the files with different contents are counted. Mods that change the same thing in the game without sharing a file aren't detected.
+"""
+        )
+        .WithMessageData(messageBuilder => messageBuilder
+            .AddValue<int>("ModCount")
+            .AddValue<string>("Conflicts")
+        )
+        .Finish();
 }

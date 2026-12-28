@@ -162,6 +162,33 @@ WHERE
 GROUP BY loadout_item.Loadout, loadout_item.TargetPath.Item2, loadout_item.TargetPath.Item3
 HAVING count(DISTINCT loadout_item.Hash) > 1;
 
+-- Gets the pairs of enabled mods that provide different versions of the same files, with the number of files of the loser
+-- that the winner replaces. A loser that provides the same version as the winner of a path loses nothing.
+CREATE OR REPLACE MACRO synchronizer.ConflictingGroups(db) AS TABLE
+WITH
+  losing_file AS (
+    SELECT
+      conflicting_path.Loadout,
+      conflicting_path.Winner AS Winner,
+      unnest(conflicting_path.Losers) AS Loser
+    FROM
+      synchronizer.ConflictingPaths(db) conflicting_path
+  )
+SELECT
+  losing_file.Loadout AS Loadout,
+  winner.Target AS Winner,
+  loser.Target AS Loser,
+  count(DISTINCT losing_file.Winner.LoadoutItemId) AS NumFiles
+FROM
+  losing_file
+  JOIN MDB_LOADOUTITEMGROUPPRIORITY (Db => db) winner ON winner.Id = losing_file.Winner.PriorityId
+  JOIN MDB_LOADOUTITEMGROUPPRIORITY (Db => db) loser ON loser.Id = losing_file.Loser.PriorityId
+  LEFT JOIN MDB_LOADOUTFILE (Db => db) winning_version ON winning_version.Id = losing_file.Winner.LoadoutItemId
+  LEFT JOIN MDB_LOADOUTFILE (Db => db) losing_version ON losing_version.Id = losing_file.Loser.LoadoutItemId
+WHERE
+  winner.Id != loser.Id AND winning_version.Hash IS DISTINCT FROM losing_version.Hash
+GROUP BY losing_file.Loadout, winner.Target, loser.Target;
+
 -- Returns all priority groups with additional per-loadout data
 CREATE OR REPLACE MACRO synchronizer.PriorityGroups (db) AS TABLE
 WITH
