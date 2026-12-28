@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -16,7 +17,7 @@ namespace NexusMods.Games.RedEngine.ModInstallers;
 /// Installs The Witcher 3 mods: the game loads each mod from a <c>Mods/modXxx/content</c> folder, and each DLC from a
 /// <c>DLC/dlcXxx/content</c> folder.
 /// </summary>
-public class Witcher3ModInstaller : ALibraryArchiveInstaller
+public partial class Witcher3ModInstaller : ALibraryArchiveInstaller
 {
     private const string ModsFolder = "Mods";
     private const string DlcFolder = "DLC";
@@ -39,8 +40,7 @@ public class Witcher3ModInstaller : ALibraryArchiveInstaller
         CancellationToken cancellationToken)
     {
         var tree = LibraryArchiveTreeExtensions.GetTree(libraryArchive);
-        var archiveName = Path.GetFileNameWithoutExtension(libraryArchive.AsLibraryFile().FileName.ToString());
-        var archiveModName = ModFolderName(new string(archiveName.Where(char.IsLetterOrDigit).ToArray()));
+        var archiveModName = ArchiveModName(libraryArchive.AsLibraryFile().FileName.ToString());
 
         var modFiles = tree.GetFiles()
             .Select(file => (File: file, Target: GetTargetPath(file.Item.Path.ToString().Split('/'), archiveModName)))
@@ -85,6 +85,20 @@ public class Witcher3ModInstaller : ALibraryArchiveInstaller
 
         return null;
     }
+
+    /// <summary>
+    /// The Mods/ folder name for a content folder packed alone, from the archive's file name. Nexus Mods names files
+    /// <c>Name-modId-version-timestamp</c>, or now <c>Name modId version 2026-11-13T21-58Z randomId</c>: without that
+    /// suffix, the folder keeps its name when the mod is updated.
+    /// </summary>
+    internal static string ArchiveModName(string archiveFileName)
+    {
+        var name = NexusFileNameSuffix().Replace(Path.GetFileNameWithoutExtension(archiveFileName), "");
+        return ModFolderName(new string(name.Where(char.IsLetterOrDigit).ToArray()));
+    }
+
+    [GeneratedRegex(@"(-\d+(-[0-9A-Za-z]+)*-\d{10}| \d+ .+? \d{4}-\d{2}-\d{2}T\d{2}-\d{2}Z [0-9A-Za-z]+)$")]
+    private static partial Regex NexusFileNameSuffix();
 
     /// <summary>
     /// The game only loads the folders of Mods/ whose name starts with "mod".

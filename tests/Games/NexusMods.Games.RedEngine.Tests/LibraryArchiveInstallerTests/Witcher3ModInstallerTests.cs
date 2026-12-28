@@ -70,6 +70,21 @@ public class Witcher3ModInstallerTests(ITestOutputHelper outputHelper) : ALibrar
         Witcher3ModInstaller.GetTargetPath(archivePath.Split('/'), "modFoo").Should().Be(expected);
     }
 
+    [Theory]
+    [InlineData("Foo-1234-1-0-1700000000.zip", "modFoo")]
+    [InlineData("Foo-1234-1-1a-1710000000.7z", "modFoo")]
+    [InlineData("Geralt Stiff Hair-1234-2-0-1700000000.zip", "modGeraltStiffHair")]
+    [InlineData("Foo-Bar 2-1234-1-0-1700000000.rar", "modFooBar2")]
+    [InlineData("modFoo-1234-1-0-1700000000.zip", "modFoo")]
+    [InlineData("My Mod v1.2.zip", "modMyModv12")]
+    [InlineData("Seasons Of Pywel 3630 1.0.11 2026-11-05T09-42Z tNuVG6XEl.zip", "modSeasonsOfPywel")]
+    [InlineData("Seasons Of Pywel 3630 1.0.14 2026-11-13T21-58Z NGp4g1OOq.zip", "modSeasonsOfPywel")]
+    [InlineData("DMM 4.7.3 for Linux 633 4.7.3 2026-11-05T07-03Z F6Vo1vlbu.zip", "modDMM473forLinux")]
+    public void ArchiveModNameDropsTheNexusSuffix(string archiveFileName, string expected)
+    {
+        Witcher3ModInstaller.ArchiveModName(archiveFileName).Should().Be(expected);
+    }
+
     [Fact]
     public async Task ArchiveWithoutModFoldersIsNotSupported()
     {
