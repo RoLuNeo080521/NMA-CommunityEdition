@@ -175,8 +175,9 @@ Rien n'est signé : SmartScreen avertit au premier lancement de l'installateur.
   dépendances indirectes.
 - Chaque workflow déclare ses propres droits (`permissions:`) : les « Workflow permissions » du dépôt peuvent
   rester en lecture seule. Un nouveau workflow doit déclarer les siens.
-- Dependabot : NuGet une fois par mois, sans version majeure ni Avalonia (mise à jour à la main en testant
-  l'interface) ; actions GitHub chaque semaine.
+- Dependabot : NuGet une fois par mois, sans version majeure, ni Avalonia (mise à jour à la main en testant
+  l'interface), ni MnemonicDB (la base de données des joueurs), ni `System.CommandLine` (sa version finale casse
+  `NexusMods.SingleProcess`) ; actions GitHub chaque semaine.
 
 ## Release
 
