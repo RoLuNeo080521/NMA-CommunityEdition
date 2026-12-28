@@ -139,7 +139,7 @@ public class NxRepackerTests
         for (var x = 0; x < header.Entries.Length; x++)
         {
             var entry = header.Entries[x];
-            var entryName = header.Pool[x];
+            var entryName = header.Pool[entry.FilePathIndex];
             if (entryName is File1Name or File2Name)
                 collector.AddReferencedFile((Hash)entry.Hash);
         }
