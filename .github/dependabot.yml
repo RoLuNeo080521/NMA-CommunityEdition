@@ -1,42 +1,7 @@
 version: 2
 updates:
-  # Monthly, minor and patch updates only. Avalonia is upgraded by hand, testing the UI.
-  - package-ecosystem: "nuget"
-    directory: "/"
-    schedule:
-      interval: "monthly"
-      time: "09:00"
-      timezone: "Europe/Paris"
-    labels:
-      - "area-dependencies"
-    allow:
-      - dependency-name: "System.*"
-      - dependency-name: "Microsoft.*"
-      - dependency-name: "NexusMods.*"
-      - dependency-name: "GameFinder*"
-    ignore:
-      # NOTE(erri120): "special" dependencies that are tied to the roslyn compiler version
-      - dependency-name: "Microsoft.CodeAnalysis.CSharp*"
-      # The players' database: upgraded by hand, testing the update on real data
-      - dependency-name: "NexusMods.MnemonicDB*"
-      # Its final version removed the API that NexusMods.SingleProcess uses
-      - dependency-name: "System.CommandLine*"
-      # Major versions change the .NET version or break APIs: they are done by hand
-      - dependency-name: "*"
-        update-types: [ "version-update:semver-major" ]
-    groups:
-      System:
-        patterns:
-          - "System.*"
-      Microsoft:
-        patterns:
-          - "Microsoft.*"
-      NexusMods:
-        patterns:
-          - "NexusMods.*"
-      GameFinder:
-        patterns:
-          - "GameFinder*"
+  # Only the GitHub actions: the NuGet packages are updated by hand before a release, in a single pull request (see
+  # CLAUDE.md). vulnerable-packages.yml looks for known vulnerabilities every week.
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
