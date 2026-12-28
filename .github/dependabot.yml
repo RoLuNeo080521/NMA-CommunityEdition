@@ -17,6 +17,10 @@ updates:
     ignore:
       # NOTE(erri120): "special" dependencies that are tied to the roslyn compiler version
       - dependency-name: "Microsoft.CodeAnalysis.CSharp*"
+      # The players' database: upgraded by hand, testing the update on real data
+      - dependency-name: "NexusMods.MnemonicDB*"
+      # Its final version removed the API that NexusMods.SingleProcess uses
+      - dependency-name: "System.CommandLine*"
       # Major versions change the .NET version or break APIs: they are done by hand
       - dependency-name: "*"
         update-types: [ "version-update:semver-major" ]
