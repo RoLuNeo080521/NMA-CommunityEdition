@@ -1,3 +1,5 @@
+using NexusMods.Paths;
+
 namespace NexusMods.Sdk.Tests;
 
 public class LightweightLRUCacheTests
