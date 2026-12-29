@@ -63,6 +63,38 @@ public class PluginsFileTests(ITestOutputHelper helper) : ASkyrimPluginTest<Plug
         (await GetPluginsFile(loadout)).Should().Equal("*B.esp", "*A.esp");
     }
 
+    [Fact]
+    public async Task EachSynchronization_WritesTheFile()
+    {
+        var loadout = await CreateLoadout();
+        foreach (var name in (string[])["A.esp", "B.esp", "C.esp"])
+        {
+            await AddMod(loadout, name, ($"Data/{name}", CreatePlugin(name)));
+            loadout = await Synchronizer.Synchronize(Loadout.Load(Connection.Db, loadout.Id));
+
+            var content = await loadout.InstallationInstance.Locations.ToAbsolutePath(Game.PluginsFile).ReadAllTextAsync();
+            content.Should().EndWith($"*{name}{Environment.NewLine}", "the synchronization just before changed the file too, which isn't a change of the player");
+        }
+    }
+
+    [Fact]
+    public async Task FileChangedOutsideOfTheApp_IsKeptUntilTheNextSynchronization()
+    {
+        var loadout = await CreateLoadout();
+        await AddMod(loadout, "Mod", ("Data/A.esp", CreatePlugin("A.esp")));
+        loadout = await Synchronizer.Synchronize(Loadout.Load(Connection.Db, loadout.Id));
+
+        var file = loadout.InstallationInstance.Locations.ToAbsolutePath(Game.PluginsFile);
+        var content = await file.ReadAllTextAsync();
+        await file.WriteAllTextAsync("*Other.esp");
+
+        loadout = await Synchronizer.Synchronize(loadout);
+        (await file.ReadAllTextAsync()).Should().Be("*Other.esp");
+
+        await Synchronizer.Synchronize(loadout);
+        (await file.ReadAllTextAsync()).Should().Be(content);
+    }
+
     private async Task<string[]> GetPluginsFile(Loadout.ReadOnly loadout)
     {
         loadout = Loadout.Load(Connection.Db, loadout.Id);
