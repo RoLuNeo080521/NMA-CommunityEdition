@@ -88,7 +88,7 @@ public class Witcher3ConflictsEmitterTests(ITestOutputHelper helper)
     {
         var loadout = await CreateLoadout();
         await AddMod(loadout, "Mod A", ($"Mods/modA/{Script}", "A"), ($"Mods/modAOptional/{Script}", "A2"));
-        await Disable(await AddMod(loadout, "Mod B", ($"Mods/modB/{Script}", "B")));
+        await DisableItem(await AddMod(loadout, "Mod B", ($"Mods/modB/{Script}", "B")));
 
         (await Diagnose(loadout)).Should().BeEmpty();
     }

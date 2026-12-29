@@ -253,6 +253,60 @@ public abstract class AIsolatedGameTest<TTest, TGame> : IAsyncLifetime where TGa
     };
 
     /// <summary>
+    /// Adds a mod like the app does: its files can be read, and it wins over the mods added before it.
+    /// </summary>
+    protected async Task<LoadoutItemGroupId> AddMod(Loadout.ReadOnly loadout, string name, params (string Path, byte[] Content)[] files)
+    {
+        await BackupFiles(files);
+        await LoadoutManager.InstallItemWrapper(loadout, tx =>
+        {
+            var group = AddEmptyGroup(tx, loadout, name);
+            AddFiles(tx, loadout, group, files);
+            return Task.FromResult(group);
+        });
+
+        return LoadoutItem.FindByLoadout(Connection.Db, loadout)
+            .OfTypeLoadoutItemGroup()
+            .Single(group => group.AsLoadoutItem().Name == name)
+            .LoadoutItemGroupId;
+    }
+
+    /// <summary>
+    /// Adds files to the external changes of the loadout.
+    /// </summary>
+    protected async Task AddExternalChanges(Loadout.ReadOnly loadout, params (string Path, byte[] Content)[] files)
+    {
+        await BackupFiles(files);
+
+        using var tx = Connection.BeginTransaction();
+        _ = new LoadoutOverridesGroup.New(tx, out var id)
+        {
+            OverridesForId = loadout,
+            LoadoutItemGroup = new LoadoutItemGroup.New(tx, id)
+            {
+                IsGroup = true,
+                LoadoutItem = new LoadoutItem.New(tx, id) { Name = "Overrides", LoadoutId = loadout },
+            },
+        };
+        AddFiles(tx, loadout, id, files);
+        await tx.Commit();
+    }
+
+    private Task BackupFiles((string Path, byte[] Content)[] files) => FileStore.BackupFiles(files.Select(file => new ArchivedFileEntry(
+        new MemoryStreamFactory(file.Path, new MemoryStream(file.Content)),
+        file.Content.xxHash3(),
+        Size.FromLong(file.Content.Length)
+    )));
+
+    private static void AddFiles(ITransaction tx, LoadoutId loadoutId, LoadoutItemGroupId groupId, (string Path, byte[] Content)[] files)
+    {
+        foreach (var (path, content) in files)
+        {
+            _ = AddFileInternal(tx, loadoutId, groupId, new GamePath(LocationId.Game, path), content.xxHash3(), Size.FromLong(content.Length));
+        }
+    }
+
+    /// <summary>
     /// Creates a <see cref="LibraryArchive"/> to simulate an item in the library.
     /// This item can be used in conjunction with <see cref="AddModAsync"/> to simulate
     /// adding a mod from the library.

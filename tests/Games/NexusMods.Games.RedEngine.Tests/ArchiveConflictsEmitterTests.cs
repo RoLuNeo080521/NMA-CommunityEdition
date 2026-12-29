@@ -163,7 +163,7 @@ public class ArchiveConflictsEmitterTests(ITestOutputHelper helper) : AModConfli
         await AddMod(loadout, "Mod A", ("archive/pc/mod/a.archive", CreateArchive((Mesh, "A"))));
         var modB = await AddMod(loadout, "Mod B", ("archive/pc/mod/b.archive", CreateArchive((Mesh, "B"))));
 
-        await Disable(modB);
+        await DisableItem(modB);
 
         (await Diagnose(loadout)).Should().BeEmpty();
     }
