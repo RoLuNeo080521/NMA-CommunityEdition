@@ -315,4 +315,37 @@ The app runs REDmod each time it applies a loadout with REDmods. REDmod writes `
             .AddValue<string>("LogPath")
         )
         .Finish();
+
+    [DiagnosticTemplate]
+    [UsedImplicitly]
+    internal static IDiagnosticTemplate ArchiveConflicts = DiagnosticTemplateBuilder
+        .Start()
+        .WithId(new DiagnosticId(Source, number: 10))
+        .WithTitle("Archive Conflicts")
+        .WithSeverity(DiagnosticSeverity.Suggestion)
+        .WithSummary("{ModCount} enabled mods change the same meshes, textures or other resources of the game")
+        .WithDetails("""
+Several enabled mods have a different version of the same resources of the game, like a mesh or a texture, inside their `.archive` files. The game can only use one version of each resource: the one of the archive it loads first.
+
+This is often intended, as with a patch for another mod, and then there is nothing to do. If one of the mods below doesn't work or look as expected, a conflict may be the reason.
+
+### Conflicts
+{Conflicts}
+
+### How to Resolve
+If you don't need one of the two mods, disable it. If you want both, look on their pages for a patch or for an optional file that makes them work together.
+
+When both mods are REDmods, you can also choose which one wins: the first one in the **REDmod Load Order**, in the **Rules** tab of your installed mods. The app can't change the order of the other archives: it depends on the names of the files, which are up to the authors of the mods.
+
+### Technical Details
+The game loads the archives of `archive/pc/mod` first, in the ASCII order of their names: `!` and digits come before capital letters, and capital letters before small ones. If this folder has a `modlist.txt` file, the archives in this list load before the others, in the order of the list. The REDmods come last, in their load order.
+
+Only the resources with different contents are counted. An archive identifies its resources by a number instead of a name, so the app can't tell which ones they are.
+"""
+        )
+        .WithMessageData(messageBuilder => messageBuilder
+            .AddValue<int>("ModCount")
+            .AddValue<string>("Conflicts")
+        )
+        .Finish();
 }

@@ -527,7 +527,7 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
                 
                 case Actions.WriteIntrinsic:
                     job?.SetStatus("Writing intrinsic files");
-                    await ActionWriteIntrinsics(syncTree, locations, tx, loadout, job);
+                    await ActionWriteIntrinsics(syncTree, locations, tx, gameMetadataId, loadout);
                     break;
 
                 case Actions.AddReifiedDelete:
@@ -573,7 +573,7 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
         return loadout;
     }
 
-    private async Task ActionWriteIntrinsics(Dictionary<GamePath, SyncNode> syncTree, GameLocations gameLocations, IMainTransaction tx, Loadout.ReadOnly loadout, SynchronizeLoadoutJob? job)
+    private async Task ActionWriteIntrinsics(Dictionary<GamePath, SyncNode> syncTree, GameLocations gameLocations, ITransaction tx, EntityId gameMetadataId, Loadout.ReadOnly loadout)
     {
         var intrinsicFiles = IntrinsicFiles(loadout);
         foreach (var (path, node) in syncTree)
@@ -582,11 +582,16 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
             if (node.SourceItemType != LoadoutSourceItemType.Intrinsic) throw new Exception("WriteIntrinsic should only be called on intrinsic files");
 
             var instance = intrinsicFiles[path];
+            var stream = new MemoryStream();
+            await instance.Write(stream, loadout, syncTree);
+            var content = stream.ToArray();
+
             var resolvedPath = gameLocations.ToAbsolutePath(path);
             resolvedPath.Parent.CreateDirectory();
-            await using var stream = resolvedPath.Create();
-            stream.SetLength(0);
-            await instance.Write(stream, loadout, syncTree);
+            await resolvedPath.WriteAllBytesAsync(content);
+
+            // Otherwise the next synchronization takes it for a change made outside of the app, and doesn't write the file
+            AddDiskState(tx, gameMetadataId, path, node, content.xxHash3(), Size.FromLong(content.Length), new DateTimeOffset(resolvedPath.FileInfo.LastWriteTimeUtc));
         }
     }
 
@@ -903,26 +908,7 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
                 var resolvedPath = gameLocations.ToAbsolutePath(gamePath);
                 var writeTimeUtc = new DateTimeOffset(resolvedPath.FileInfo.LastWriteTimeUtc);
                 
-                // Reuse the old disk state entry if it exists
-                if (node.HaveDisk)
-                {
-                    var id = node.Disk.EntityId;
-                    tx.Add(id, DiskStateEntry.Hash, node.Loadout.Hash);
-                    tx.Add(id, DiskStateEntry.Size, node.Loadout.Size);
-                    tx.Add(id, DiskStateEntry.LastModified, writeTimeUtc);
-                }
-                else
-                {
-                    _ = new DiskStateEntry.New(tx, tx.TempId(DiskStateEntry.EntryPartition))
-                    {
-                        Path = gamePath.ToGamePathParentTuple(gameMetadataId),
-                        Hash = node.Loadout.Hash,
-                        Size = node.Loadout.Size,
-                        LastModified = writeTimeUtc,
-                        GameId = gameMetadataId,
-                    };
-                }
-
+                AddDiskState(tx, gameMetadataId, gamePath, node, node.Loadout.Hash, node.Loadout.Size, writeTimeUtc);
 
                 // And mark them as executable if necessary, on Unix
                 if (!isUnix)
@@ -943,6 +929,32 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
         {
             var (current, max) = progress;
             job?.SetStatus($"({current}/{max}) Extracting files");
+        }
+    }
+
+    /// <summary>
+    /// Records a file that was just written to the disk.
+    /// </summary>
+    private static void AddDiskState(ITransaction tx, EntityId gameMetadataId, GamePath path, SyncNode node, Hash hash, Size size, DateTimeOffset lastModified)
+    {
+        // Reuse the old disk state entry if it exists
+        if (node.HaveDisk)
+        {
+            var id = node.Disk.EntityId;
+            tx.Add(id, DiskStateEntry.Hash, hash);
+            tx.Add(id, DiskStateEntry.Size, size);
+            tx.Add(id, DiskStateEntry.LastModified, lastModified);
+        }
+        else
+        {
+            _ = new DiskStateEntry.New(tx, tx.TempId(DiskStateEntry.EntryPartition))
+            {
+                Path = path.ToGamePathParentTuple(gameMetadataId),
+                Hash = hash,
+                Size = size,
+                LastModified = lastModified,
+                GameId = gameMetadataId,
+            };
         }
     }
 

@@ -17,8 +17,10 @@
       <EmbeddedResource Include="Resources\Fallout4\tile.webp" />
     </ItemGroup>
     <ItemGroup>
-      <PackageReference Include="Mutagen.Bethesda.Fallout4" />
-      <PackageReference Include="Mutagen.Bethesda.Skyrim" />
+        <InternalsVisibleTo Include="NexusMods.Games.CreationEngine.Tests" />
+    </ItemGroup>
+    <ItemGroup>
+      <PackageReference Include="Mutagen.Bethesda.Core" />
     </ItemGroup>
 
 </Project>

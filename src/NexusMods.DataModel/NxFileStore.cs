@@ -495,8 +495,7 @@ public class NxFileStore : IFileStore, IReadOnlyStreamSource
         var provider = new FromStreamProvider(file);
         var header = HeaderParser.ParseHeader(provider);
 
-        return Task.FromResult<Stream>(
-            new ChunkedStream<ChunkedArchiveStream>(new ChunkedArchiveStream(entry, header, file)));
+        return Task.FromResult<Stream>(new StoredFileStream(new ChunkedArchiveStream(entry, header, file), file));
     }
 
     public Task<byte[]> Load(Hash hash, CancellationToken token = default)
@@ -525,6 +524,18 @@ public class NxFileStore : IFileStore, IReadOnlyStreamSource
     /// <inheritdoc />
     public AsyncFriendlyReaderWriterLock.WriteLockDisposable WriteLock() => _lock.WriteLock();
     
+
+    /// <summary>
+    /// Closes the archive with the stream, which <see cref="ChunkedStream{T}"/> doesn't do for its source.
+    /// </summary>
+    private sealed class StoredFileStream(ChunkedArchiveStream source, Stream archive) : ChunkedStream<ChunkedArchiveStream>(source)
+    {
+        protected override void Dispose(bool disposing)
+        {
+            base.Dispose(disposing);
+            if (disposing) archive.Dispose();
+        }
+    }
 
     private class ChunkedArchiveStream : IChunkedStreamSource
     {

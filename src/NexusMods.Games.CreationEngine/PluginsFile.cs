@@ -1,17 +1,15 @@
-using System.Text;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Mutagen.Bethesda.Plugins;
-using Mutagen.Bethesda.Plugins.Records;
 
 using NexusMods.Abstractions.Loadouts;
 using NexusMods.Abstractions.Loadouts.Sorting;
 using NexusMods.Abstractions.Loadouts.Synchronizers;
 using NexusMods.Abstractions.Loadouts.Synchronizers.Rules;
 using NexusMods.Games.CreationEngine.Abstractions;
+using NexusMods.Games.CreationEngine.Plugins;
 using NexusMods.Hashing.xxHash3;
 using NexusMods.MnemonicDB.Abstractions;
-using NexusMods.Paths;
-using NexusMods.Sdk.FileStore;
 using NexusMods.Sdk.Games;
 using NexusMods.Sdk.Loadouts;
 
@@ -19,28 +17,26 @@ namespace NexusMods.Games.CreationEngine;
 
 public class PluginsFile : IIntrinsicFile
 {
-    private readonly ICreationEngineGame _game;
+    private readonly PluginReader _pluginReader;
     private readonly ISorter _sorter;
     private readonly ILogger<PluginsFile> _logger;
 
-    private record struct Metadata(RelativePath FileName, ModKey ModKey, Hash Hash, IMod Mod);
-
-    public PluginsFile(ILogger<PluginsFile> logger, ICreationEngineGame game, ISorter sorter)
+    public PluginsFile(IServiceProvider serviceProvider, ICreationEngineGame game)
     {
-        _game = game;
-        _sorter = sorter;
+        _pluginReader = serviceProvider.GetRequiredService<PluginReader>();
+        _sorter = serviceProvider.GetRequiredService<ISorter>();
+        _logger = serviceProvider.GetRequiredService<ILogger<PluginsFile>>();
         Path = game.PluginsFile;
-        _logger = logger;
     }
     
     public GamePath Path { get; }
     
     public async Task Write(Stream stream, Loadout.ReadOnly loadout, Dictionary<GamePath, SyncNode> syncTree)
     {
-        // MakeMetadata returns null when the plugin can't be parsed (usually
-        // because the vanilla file isn't backed up yet on a fresh loadout).
-        // We drop those entries instead of NRE-ing; they'll be picked up on
-        // the next sync once the file store has the archive.
+        // MakeMetadata returns null when the plugin can't be read. The files
+        // of the game may not be backed up yet on a fresh loadout: they'll be
+        // picked up on the next sync once the file store has the archive. The
+        // damaged ones are left out, and the health check tells the player.
         var plugins = await syncTree
             .Where(p => p.Key.Parent == KnownPaths.Data && KnownCEExtensions.PluginFiles.Contains(p.Key.Extension))
             .Where(p => p.Value.HaveLoadout)
@@ -48,13 +44,12 @@ public class PluginsFile : IIntrinsicFile
             .Select((KeyValuePair<GamePath, SyncNode> plugin, CancellationToken _) => MakeMetadata(plugin))
             .Where(m => m.HasValue)
             .Select(m => m!.Value)
-            .ToDictionaryAsync(x => x.ModKey);
+            .ToArrayAsync();
 
-        if (plugins.Count == 0)
+        if (plugins.Length == 0)
             return;
         
-        var sorted = _sorter.Sort(plugins.Values.ToList(), IdSelector, plugin => RuleCreator(plugin, plugins))
-            .ToList();
+        var sorted = PluginOrder.Sort(_sorter, loadout, plugins);
         _logger.LogDebug("Sorted {Count} plugin files", sorted.Count);
         
         await using var sw = new StreamWriter(stream, leaveOpen: true);
@@ -68,56 +63,7 @@ public class PluginsFile : IIntrinsicFile
         await sw.FlushAsync();
     }
 
-    private static IReadOnlyList<ISortRule<Metadata, ModKey>> RuleCreator(Metadata metadata, Dictionary<ModKey, Metadata> allPlugins)
-    {
-        var resultList = new List<ISortRule<Metadata, ModKey>>();
-        foreach (var master in metadata.Mod.MasterReferences)
-        {
-            // Skip missing masters here, we'll catch that in diagnostics
-            if (!allPlugins.ContainsKey(master.Master))
-                continue;
-            
-            resultList.Add(new After<Metadata, ModKey>()
-            {
-                Other = master.Master,
-            });
-        }
-
-        // ESLs should come after ESMs
-        if (metadata.FileName.Extension == KnownCEExtensions.ESL)
-        {
-            foreach (var other in allPlugins.Values)
-            {
-                if (other.FileName.Extension == KnownCEExtensions.ESM)
-                    resultList.Add(new After<Metadata, ModKey>()
-                    {
-                        Other = other.ModKey,
-                    });
-            }
-        }
-        
-        // ESPs should come after ESMs and ESLs
-        if (metadata.FileName.Extension == KnownCEExtensions.ESP)
-        {
-            foreach (var other in allPlugins.Values)
-            {
-                if (other.FileName.Extension == KnownCEExtensions.ESM || other.FileName.Extension == KnownCEExtensions.ESL)
-                    resultList.Add(new After<Metadata, ModKey>()
-                    {
-                        Other = other.ModKey,
-                    });
-            }
-        }
-        
-        return resultList;
-    }
-
-    private static ModKey IdSelector(Metadata metadata)
-    {
-        return metadata.ModKey;
-    }
-
-    private async ValueTask<Metadata?> MakeMetadata(KeyValuePair<GamePath, SyncNode> arg)
+    private async ValueTask<PluginOrder.Plugin?> MakeMetadata(KeyValuePair<GamePath, SyncNode> arg)
     {
         var relPath = arg.Key.Path.FileName;
         Hash hash;
@@ -129,12 +75,14 @@ public class PluginsFile : IIntrinsicFile
         else
             hash = syncNode.Disk.Hash;
         
-        var modHeader = await _game.ParsePlugin(hash, relPath);
-        if (modHeader is null) return null;
-        return new Metadata(relPath, modHeader.ModKey, hash, modHeader);
-    }
-    
+        if (!ModKey.TryFromFileName(relPath.ToString(), out var modKey)) return null;
 
+        var isMod = syncNode.SourceItemType == LoadoutSourceItemType.Loadout;
+        var (plugin, _) = await _pluginReader.Read(hash, onlyHeader: !isMod);
+        if (plugin is null) return null;
+
+        return new PluginOrder.Plugin(relPath, modKey, plugin.Masters, Item: isMod ? syncNode.Loadout.EntityId : default(EntityId));
+    }
 
     public Task Ingest(Stream stream, Loadout.ReadOnly loadout, Dictionary<GamePath, SyncNode> syncTree, ITransaction tx)
     {
