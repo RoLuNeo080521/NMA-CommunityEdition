@@ -67,6 +67,7 @@ public class SkyrimSE : ICreationEngineGame, IGameData<SkyrimSE>
             new MissingMasterEmitter(this),
             new MissingNexusRequirementsEmitter(provider),
             new FileConflictsEmitter(),
+            new PluginConflictsEmitter(provider),
         ];
 
         LibraryItemInstallers =
