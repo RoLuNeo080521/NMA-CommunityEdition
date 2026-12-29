@@ -1,7 +1,6 @@
 using System.Runtime.CompilerServices;
 using NexusMods.Abstractions.Diagnostics;
 using NexusMods.Abstractions.Diagnostics.Emitters;
-using NexusMods.Abstractions.Loadouts;
 using NexusMods.MnemonicDB.Abstractions;
 using NexusMods.Sdk.Loadouts;
 
@@ -13,11 +12,6 @@ namespace NexusMods.Games.Generic.Emitters;
 /// </summary>
 public class FileConflictsEmitter : ILoadoutDiagnosticEmitter
 {
-    /// <summary>
-    /// The conflicts to list. A large collection can have hundreds, only the ones with the most files are shown.
-    /// </summary>
-    internal const int MaxListedConflicts = 50;
-
     public async IAsyncEnumerable<Diagnostic> Diagnose(Loadout.ReadOnly loadout, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         await Task.Yield();
@@ -25,16 +19,9 @@ public class FileConflictsEmitter : ILoadoutDiagnosticEmitter
         var conflicts = GetConflicts(loadout);
         if (conflicts.Length == 0) yield break;
 
-        var lines = conflicts
-            .Take(MaxListedConflicts)
-            .Select(conflict => $"- **{GetName(loadout, conflict.Winner)}** replaces {(conflict.NumFiles == 1 ? "1 file" : $"{conflict.NumFiles} files")} of **{GetName(loadout, conflict.Loser)}**");
-
-        var numNotListed = conflicts.Length - MaxListedConflicts;
-        if (numNotListed > 0) lines = lines.Append($"- and {numNotListed} more");
-
         yield return Diagnostics.CreateFileConflicts(
-            ModCount: conflicts.SelectMany(conflict => new[] { conflict.Winner, conflict.Loser }).Distinct().Count(),
-            Conflicts: string.Join('\n', lines)
+            ModCount: ConflictList.CountMods(conflicts),
+            Conflicts: ConflictList.Format(loadout, conflicts, unit: "file")
         );
     }
 
@@ -53,6 +40,4 @@ public class FileConflictsEmitter : ILoadoutDiagnosticEmitter
              """
         ).ToArray();
     }
-
-    private static string GetName(Loadout.ReadOnly loadout, EntityId group) => MarkdownText.Escape(LoadoutItem.Load(loadout.Db, group).Name);
 }

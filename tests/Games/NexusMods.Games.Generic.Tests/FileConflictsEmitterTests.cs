@@ -136,13 +136,13 @@ public class FileConflictsEmitterTests(ITestOutputHelper helper) : ACyberpunkIso
     public async Task ManyConflicts_AreCutShort()
     {
         var loadout = await CreateLoadout();
-        for (var i = 0; i <= FileConflictsEmitter.MaxListedConflicts + 1; i++)
+        for (var i = 0; i <= ConflictList.MaxListed + 1; i++)
         {
             await AddMod(loadout, $"Mod {i}", ("shared.txt", $"{i}"));
         }
 
         var lines = (await GetConflicts(loadout)).Split('\n');
-        lines.Should().HaveCount(FileConflictsEmitter.MaxListedConflicts + 1);
+        lines.Should().HaveCount(ConflictList.MaxListed + 1);
         lines.Last().Should().Be("- and 1 more");
     }
 

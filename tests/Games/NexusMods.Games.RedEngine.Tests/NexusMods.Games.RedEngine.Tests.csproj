@@ -24,6 +24,9 @@
       <None Update="LibraryArchiveInstallerTests\Resources\one_mod.7z">
         <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       </None>
+      <None Update="Resources\Archives\*.archive">
+        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      </None>
       <None Remove="LibraryArchiveInstallerTests\RedModInstallerTests.CanInstallRedMod.verified.txt" />
     </ItemGroup>
 
