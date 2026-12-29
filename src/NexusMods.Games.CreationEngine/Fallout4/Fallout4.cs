@@ -1,12 +1,6 @@
 using System.Collections.Immutable;
 using DynamicData.Kernel;
 using Microsoft.Extensions.DependencyInjection;
-using Mutagen.Bethesda;
-using Mutagen.Bethesda.Fallout4;
-using Mutagen.Bethesda.Plugins;
-using Mutagen.Bethesda.Plugins.Binary.Parameters;
-using Mutagen.Bethesda.Plugins.Binary.Streams;
-using Mutagen.Bethesda.Plugins.Records;
 using NexusMods.Abstractions.Diagnostics.Emitters;
 using NexusMods.Abstractions.Games;
 using NexusMods.Abstractions.Library.Installers;
@@ -16,9 +10,7 @@ using NexusMods.Games.CreationEngine.Emitters;
 using NexusMods.Games.CreationEngine.Installers;
 using NexusMods.Games.FOMOD;
 using NexusMods.Games.Generic.Emitters;
-using NexusMods.Hashing.xxHash3;
 using NexusMods.Paths;
-using NexusMods.Sdk.FileStore;
 using NexusMods.Sdk.Games;
 using NexusMods.Sdk.IO;
 
@@ -26,8 +18,6 @@ namespace NexusMods.Games.CreationEngine.Fallout4;
 
 public class Fallout4 : ICreationEngineGame, IGameData<Fallout4>
 {
-    private readonly IStreamSourceDispatcher _streamSource;
-
     public static GameId GameId { get; } = GameId.From("CreationEngine.Fallout4");
     public static string DisplayName => "Fallout 4";
     public static Optional<Sdk.NexusModsApi.NexusModsGameId> NexusModsGameId => Sdk.NexusModsApi.NexusModsGameId.From(1151);
@@ -52,8 +42,6 @@ public class Fallout4 : ICreationEngineGame, IGameData<Fallout4>
 
     public Fallout4(IServiceProvider provider)
     {
-        _streamSource = provider.GetRequiredService<IStreamSourceDispatcher>();
-
         _synchronizer = new Lazy<ILoadoutSynchronizer>(() => new Fallout4Synchronizer(provider, this));
         _sortOrderManager = new Lazy<ISortOrderManager>(() =>
         {
@@ -64,7 +52,8 @@ public class Fallout4 : ICreationEngineGame, IGameData<Fallout4>
 
         DiagnosticEmitters =
         [
-            new MissingMasterEmitter(this),
+            new DamagedPluginEmitter(provider),
+            new MissingMasterEmitter(provider),
             new MissingNexusRequirementsEmitter(provider),
             new FileConflictsEmitter(),
             new PluginConflictsEmitter(provider),
@@ -104,23 +93,6 @@ public class Fallout4 : ICreationEngineGame, IGameData<Fallout4>
     }
 
     public GamePath GetPrimaryFile(GameInstallation installation) => new(LocationId.Game, "Fallout4.exe");
-
-    private static readonly GroupMask EmptyGroupMask = new(false);
-    public async ValueTask<IMod?> ParsePlugin(Hash hash, RelativePath? name = null)
-    {
-        var fileName = name?.FileName.ToString() ?? "unknown.esm";
-        var key = ModKey.FromFileName(fileName);
-        await using var stream = await _streamSource.OpenAsync(hash);
-        // Vanilla plugins may not be backed up yet on a fresh loadout, so the
-        // stream source returns null. Return null instead of NRE-crashing in
-        // Mutagen; MissingMasterEmitter treats a null result as "unknown mod"
-        // and skips the diagnostic gracefully.
-        if (stream is null) return null;
-        var meta = ParsingMeta.Factory(BinaryReadParameters.Default, GameRelease.Fallout4, key, stream);
-        await using var mutagenStream = new MutagenBinaryReadStream(stream, meta);
-        using var frame = new MutagenFrame(mutagenStream);
-        return Fallout4Mod.CreateFromBinary(frame, Fallout4Release.Fallout4, EmptyGroupMask);
-    }
 
     public GamePath PluginsFile => Fallout4KnownPaths.PluginsFile;
 }

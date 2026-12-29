@@ -23,6 +23,8 @@ internal sealed class PluginRecords
     private const uint MasterFlag = 0x1;
     private const uint CompressedFlag = 0x40000;
 
+    private static readonly Encoding FileNameEncoding = CodePagesEncodingProvider.Instance.GetEncoding(1252)!;
+
     private static ReadOnlySpan<byte> PluginHeader => "TES4"u8;
     private static ReadOnlySpan<byte> Group => "GRUP"u8;
 
@@ -230,7 +232,7 @@ internal sealed class PluginRecords
         {
             if (!data.AsSpan(type).SequenceEqual("MAST"u8)) continue;
 
-            var name = Encoding.Latin1.GetString(data.AsSpan(content)).TrimEnd('\0');
+            var name = FileNameEncoding.GetString(data.AsSpan(content)).TrimEnd('\0');
             if (!ModKey.TryFromFileName(name, out var master)) throw new InvalidDataException($"The plugin has a master with an invalid name: `{name}`");
             masters.Add(master);
         }

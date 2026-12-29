@@ -94,4 +94,32 @@ A mod can have a record that it doesn't really change. It's counted too, althoug
             .AddValue<string>("Conflicts")
         )
         .Finish();
+
+    [DiagnosticTemplate]
+    [UsedImplicitly]
+    internal static IDiagnosticTemplate DamagedPlugin = DiagnosticTemplateBuilder
+        .Start()
+        .WithId(new DiagnosticId(Source, number: 4))
+        .WithTitle("Damaged Plugin")
+        .WithSeverity(DiagnosticSeverity.Warning)
+        .WithSummary("The plugin {PluginName} of {Mod} is damaged")
+        .WithDetails("""
+The plugin **{PluginName}** of **{Mod}** can't be read: the file is empty, incomplete or damaged.
+
+It's left out of the load order, so the mod won't work as expected. If another plugin requires this one, the game may not start.
+
+### How to Resolve
+1. In the **Library**, delete the mod and download it again. An interrupted download is a common reason.
+2. Install the new download, and remove the damaged version from your installed mods if it's still there.
+
+If the new download has the same problem, tell the author of the mod. You can disable the mod in the meantime.
+
+If you made this plugin or changed it with another tool, save it again with that tool.
+"""
+        )
+        .WithMessageData(messageBuilder => messageBuilder
+            .AddDataReference<LoadoutItemGroupReference>("Mod")
+            .AddValue<string>("PluginName")
+        )
+        .Finish();
 }

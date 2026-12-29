@@ -1,13 +1,15 @@
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Mutagen.Bethesda.Plugins;
 
 using NexusMods.Abstractions.Loadouts;
 using NexusMods.Abstractions.Loadouts.Sorting;
 using NexusMods.Abstractions.Loadouts.Synchronizers;
 using NexusMods.Abstractions.Loadouts.Synchronizers.Rules;
 using NexusMods.Games.CreationEngine.Abstractions;
+using NexusMods.Games.CreationEngine.Plugins;
 using NexusMods.Hashing.xxHash3;
 using NexusMods.MnemonicDB.Abstractions;
-using NexusMods.Sdk.FileStore;
 using NexusMods.Sdk.Games;
 using NexusMods.Sdk.Loadouts;
 
@@ -15,26 +17,26 @@ namespace NexusMods.Games.CreationEngine;
 
 public class PluginsFile : IIntrinsicFile
 {
-    private readonly ICreationEngineGame _game;
+    private readonly PluginReader _pluginReader;
     private readonly ISorter _sorter;
     private readonly ILogger<PluginsFile> _logger;
 
-    public PluginsFile(ILogger<PluginsFile> logger, ICreationEngineGame game, ISorter sorter)
+    public PluginsFile(IServiceProvider serviceProvider, ICreationEngineGame game)
     {
-        _game = game;
-        _sorter = sorter;
+        _pluginReader = serviceProvider.GetRequiredService<PluginReader>();
+        _sorter = serviceProvider.GetRequiredService<ISorter>();
+        _logger = serviceProvider.GetRequiredService<ILogger<PluginsFile>>();
         Path = game.PluginsFile;
-        _logger = logger;
     }
     
     public GamePath Path { get; }
     
     public async Task Write(Stream stream, Loadout.ReadOnly loadout, Dictionary<GamePath, SyncNode> syncTree)
     {
-        // MakeMetadata returns null when the plugin can't be parsed (usually
-        // because the vanilla file isn't backed up yet on a fresh loadout).
-        // We drop those entries instead of NRE-ing; they'll be picked up on
-        // the next sync once the file store has the archive.
+        // MakeMetadata returns null when the plugin can't be read. The files
+        // of the game may not be backed up yet on a fresh loadout: they'll be
+        // picked up on the next sync once the file store has the archive. The
+        // damaged ones are left out, and the health check tells the player.
         var plugins = await syncTree
             .Where(p => p.Key.Parent == KnownPaths.Data && KnownCEExtensions.PluginFiles.Contains(p.Key.Extension))
             .Where(p => p.Value.HaveLoadout)
@@ -73,14 +75,13 @@ public class PluginsFile : IIntrinsicFile
         else
             hash = syncNode.Disk.Hash;
         
-        var modHeader = await _game.ParsePlugin(hash, relPath);
-        if (modHeader is null) return null;
-        return new PluginOrder.Plugin(
-            FileName: relPath,
-            ModKey: modHeader.ModKey,
-            Masters: modHeader.MasterReferences.Select(master => master.Master).ToArray(),
-            Item: syncNode.SourceItemType == LoadoutSourceItemType.Loadout ? syncNode.Loadout.EntityId : default(EntityId)
-        );
+        if (!ModKey.TryFromFileName(relPath.ToString(), out var modKey)) return null;
+
+        var isMod = syncNode.SourceItemType == LoadoutSourceItemType.Loadout;
+        var (plugin, _) = await _pluginReader.Read(hash, onlyHeader: !isMod);
+        if (plugin is null) return null;
+
+        return new PluginOrder.Plugin(relPath, modKey, plugin.Masters, Item: isMod ? syncNode.Loadout.EntityId : default(EntityId));
     }
 
     public Task Ingest(Stream stream, Loadout.ReadOnly loadout, Dictionary<GamePath, SyncNode> syncTree, ITransaction tx)

@@ -26,24 +26,26 @@ namespace NexusMods.Games.CreationEngine.Emitters;
 /// </summary>
 public class PluginConflictsEmitter : ILoadoutDiagnosticEmitter
 {
+    private readonly PluginReader _pluginReader;
     private readonly IStreamSourceDispatcher _streamSource;
     private readonly ISorter _sorter;
     private readonly ILogger _logger;
-
-    /// <summary>
-    /// The plugins already read, by the hash of the file. Null for a damaged one.
-    /// </summary>
-    private readonly ConcurrentDictionary<(Hash Hash, bool OnlyHeader), PluginRecords?> _plugins = new();
 
     /// <summary>
     /// The records that differ between two plugins already compared.
     /// </summary>
     private readonly ConcurrentDictionary<(Hash Winner, Hash Loser), HashSet<ulong>> _differentRecords = new();
 
+    /// <summary>
+    /// The plugins whose records turned out to be damaged when comparing them.
+    /// </summary>
+    private readonly ConcurrentDictionary<Hash, bool> _damagedPlugins = new();
+
     private readonly record struct ModPlugin(PluginOrder.Plugin File, EntityId Mod, Hash Hash, Size Size, PluginRecords Content);
 
     public PluginConflictsEmitter(IServiceProvider serviceProvider)
     {
+        _pluginReader = serviceProvider.GetRequiredService<PluginReader>();
         _streamSource = serviceProvider.GetRequiredService<IStreamSourceDispatcher>();
         _sorter = serviceProvider.GetRequiredService<ISorter>();
         _logger = serviceProvider.GetRequiredService<ILogger<PluginConflictsEmitter>>();
@@ -90,8 +92,8 @@ public class PluginConflictsEmitter : ILoadoutDiagnosticEmitter
 
             // The plugins of the game always come first, but the order of the others depends on them
             var isMod = node.SourceItemType == LoadoutSourceItemType.Loadout;
-            var content = await Read(node.Loadout.Hash, onlyHeader: !isMod, cancellationToken);
-            if (content is null) continue;
+            var (content, _) = await _pluginReader.Read(node.Loadout.Hash, onlyHeader: !isMod, cancellationToken);
+            if (content is null || _damagedPlugins.ContainsKey(node.Loadout.Hash)) continue;
 
             var item = isMod ? node.Loadout.EntityId : default(EntityId);
             plugins[key] = new ModPlugin(
@@ -180,8 +182,7 @@ public class PluginConflictsEmitter : ILoadoutDiagnosticEmitter
 
     private async Task<Dictionary<ulong, PluginRecords.RecordContent>?> ReadContents(ModPlugin plugin, IEnumerable<ulong> records, CancellationToken cancellationToken)
     {
-        // Null when the contents of the records turned out to be damaged
-        if (_plugins[(plugin.Hash, false)] is null) return null;
+        if (_damagedPlugins.ContainsKey(plugin.Hash)) return null;
 
         await using var stream = await _streamSource.OpenAsync(plugin.Hash, cancellationToken);
         if (stream is null) return null;
@@ -192,32 +193,9 @@ public class PluginConflictsEmitter : ILoadoutDiagnosticEmitter
         }
         catch (InvalidDataException e)
         {
-            SetDamaged(plugin.Hash, onlyHeader: false, e);
+            _logger.LogWarning(e, "Can't check the conflicts of the plugin {Name}", plugin.File.FileName);
+            _damagedPlugins[plugin.Hash] = true;
             return null;
         }
-    }
-
-    private async Task<PluginRecords?> Read(Hash hash, bool onlyHeader, CancellationToken cancellationToken)
-    {
-        if (_plugins.TryGetValue((hash, onlyHeader), out var plugin)) return plugin;
-
-        await using var stream = await _streamSource.OpenAsync(hash, cancellationToken);
-        if (stream is null) return null;
-
-        try
-        {
-            return _plugins[(hash, onlyHeader)] = PluginRecords.Read(stream, onlyHeader);
-        }
-        catch (InvalidDataException e)
-        {
-            SetDamaged(hash, onlyHeader, e);
-            return null;
-        }
-    }
-
-    private void SetDamaged(Hash hash, bool onlyHeader, Exception exception)
-    {
-        _logger.LogWarning(exception, "Can't check the conflicts of the plugin with the hash {Hash}", hash);
-        _plugins[(hash, onlyHeader)] = null;
     }
 }

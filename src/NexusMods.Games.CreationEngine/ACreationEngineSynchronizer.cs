@@ -1,8 +1,4 @@
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
-
 using NexusMods.Abstractions.Loadouts;
-using NexusMods.Abstractions.Loadouts.Sorting;
 using NexusMods.Abstractions.Loadouts.Synchronizers;
 using NexusMods.Games.CreationEngine.Abstractions;
 using NexusMods.Paths;
@@ -17,7 +13,7 @@ public abstract class ACreationEngineSynchronizer : ALoadoutSynchronizer
     private Dictionary<GamePath, IIntrinsicFile> _intrinsicFiles;
     protected ACreationEngineSynchronizer(IServiceProvider provider, ICreationEngineGame game) : base(provider)
     {
-        var pluginsFile = new PluginsFile(provider.GetRequiredService<ILogger<PluginsFile>>(), game, provider.GetRequiredService<ISorter>());
+        var pluginsFile = new PluginsFile(provider, game);
         _intrinsicFiles = new Dictionary<GamePath, IIntrinsicFile>()
         {
             {pluginsFile.Path, pluginsFile},

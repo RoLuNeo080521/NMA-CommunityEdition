@@ -20,8 +20,7 @@
         <InternalsVisibleTo Include="NexusMods.Games.CreationEngine.Tests" />
     </ItemGroup>
     <ItemGroup>
-      <PackageReference Include="Mutagen.Bethesda.Fallout4" />
-      <PackageReference Include="Mutagen.Bethesda.Skyrim" />
+      <PackageReference Include="Mutagen.Bethesda.Core" />
     </ItemGroup>
 
 </Project>

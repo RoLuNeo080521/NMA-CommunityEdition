@@ -2,7 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Mutagen.Bethesda.Plugins;
 
 using NexusMods.Abstractions.Loadouts;
-using NexusMods.Games.CreationEngine.Abstractions;
+using NexusMods.Games.CreationEngine.Plugins;
 using NexusMods.Games.TestFramework;
 using NexusMods.HyperDuck;
 using NexusMods.Sdk.Games;
@@ -90,11 +90,11 @@ public class LibraryArchiveInstallerTests(ITestOutputHelper outputHelper) : AIso
         foreach (var plugin in plugins)
         {
             var fileName = plugin.AsLoadoutItemWithTargetPath().TargetPath.Item3.FileName;
-            var header = await ((ICreationEngineGame) Game).ParsePlugin(plugin.Hash, fileName);
+            var (header, _) = await ServiceProvider.GetRequiredService<PluginReader>().Read(plugin.Hash, onlyHeader: true);
             var index = 0;
-            foreach (var masterRef in header!.MasterReferences)
+            foreach (var master in header!.Masters)
             {
-                data.Add((fileName, index, masterRef.Master.FileName.ToString(), masterRef.Master.Type));
+                data.Add((fileName, index, master.FileName.ToString(), master.Type));
                 index++;
             }
         }

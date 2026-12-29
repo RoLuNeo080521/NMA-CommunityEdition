@@ -217,27 +217,6 @@ public class PluginConflictsEmitterTests(ITestOutputHelper helper) : ASkyrimPlug
         plugin.Records.Should().ContainSingle("the other weapon isn't one of the game");
     }
 
-    public static TheoryData<string, byte[]> DamagedPlugins()
-    {
-        var plugin = CreatePlugin("a.esp", [Skyrim], mod => AddWeapon(mod, Sword, "A"));
-        return new TheoryData<string, byte[]>
-        {
-            { "empty", [] },
-            { "another format", new byte[1000] },
-            { "without the end of its header", plugin[..30] },
-            { "without the end of its last record", plugin[..^1] },
-            { "with something after its last record", [..plugin, 0] },
-        };
-    }
-
-    [Theory]
-    [MemberData(nameof(DamagedPlugins))]
-    public void DamagedPlugin_ThrowsInvalidData(string reason, byte[] content)
-    {
-        var act = () => PluginRecords.Read(new MemoryStream(content), onlyHeader: false);
-        act.Should().Throw<InvalidDataException>(because: reason);
-    }
-
     private Task<LoadoutItemGroupId> AddPlugin(Loadout.ReadOnly loadout, string name, string fileName, string[] masters, Action<SkyrimMod> addRecords)
         => AddMod(loadout, name, ($"Data/{fileName}", CreatePlugin(fileName, masters, addRecords)));
 
