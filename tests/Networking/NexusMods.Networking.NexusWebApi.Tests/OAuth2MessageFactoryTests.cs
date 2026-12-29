@@ -44,6 +44,47 @@ public class OAuth2MessageFactoryTests(IConnection connection, IJobMonitor jobMo
         refreshCount.Should().Be(1, "a refresh token only works once");
     }
 
+    [Fact]
+    public async Task RefusedRefresh_IsNotAuthenticated()
+    {
+        await SaveToken(CreateToken("old", createdAt: DateTimeOffset.UtcNow - TimeSpan.FromDays(1)));
+        var factory = CreateFactory(_ => Task.CompletedTask);
+
+        (await factory.IsAuthenticated()).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task RefusedRefresh_UsesALoginSavedDuringTheRefresh()
+    {
+        await SaveToken(CreateToken("old", createdAt: DateTimeOffset.UtcNow - TimeSpan.FromDays(1)));
+        var factory = CreateFactory(_ => SaveToken(CreateToken("new", createdAt: DateTimeOffset.UtcNow)));
+
+        var request = await factory.Create(HttpMethod.Get, new Uri("https://example.com"));
+
+        request.Headers.Authorization!.Parameter.Should().Be("new");
+    }
+
+    // A factory whose refresh requests are refused, as Nexus Mods does for an expired refresh token
+    private OAuth2MessageFactory CreateFactory(Func<HttpRequestMessage, Task> onRefresh)
+    {
+        var handler = Substitute.ForPartsOf<MockHttpMessageHandler>();
+        handler.SendMock(Arg.Any<HttpRequestMessage>(), Arg.Any<CancellationToken>()).Returns(async call =>
+        {
+            await onRefresh(call.Arg<HttpRequestMessage>());
+            return new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new StringContent("""{"error":"invalid_grant"}""") };
+        });
+
+        var oauth = new OAuth(jobMonitor, loggerFactory.CreateLogger<OAuth>(), new HttpClient(handler), Substitute.For<IIDGenerator>(), Substitute.For<IOSInterop>());
+        return new OAuth2MessageFactory(connection, oauth, loggerFactory.CreateLogger<OAuth2MessageFactory>());
+    }
+
+    private async Task SaveToken(JwtTokenReply reply)
+    {
+        using var tx = connection.BeginTransaction();
+        JWTToken.Create(connection.Db, tx, reply);
+        await tx.Commit();
+    }
+
     private static JwtTokenReply CreateToken(string accessToken, DateTimeOffset createdAt) => new()
     {
         AccessToken = accessToken,

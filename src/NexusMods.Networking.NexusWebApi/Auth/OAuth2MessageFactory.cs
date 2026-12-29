@@ -70,7 +70,12 @@ public class OAuth2MessageFactory : BaseHttpMessageFactory, IAuthenticatingMessa
         var newTokenEntity = JWTToken.Create(db, tx, newToken!);
         if (!newTokenEntity.HasValue)
         {
-            _logger.LogError("Invalid new token in OAuth2MessageFactory");
+            // The user logged in again while the old token was being refreshed
+            if (JWTToken.TryFind(_conn.Db, out var current) && current.RefreshToken != token.RefreshToken && !current.HasExpired)
+                return current.AccessToken;
+
+            // Not an error of the app: the login expired or was revoked, and the user has to log in again
+            _logger.LogWarning("Nexus Mods refused to refresh the login, the user has to log in again");
             return null;
         }
 
