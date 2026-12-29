@@ -1,10 +1,12 @@
 using FluentAssertions;
 using Microsoft.Extensions.DependencyInjection;
 
+using NexusMods.Abstractions.GuidedInstallers;
 using NexusMods.Abstractions.Loadouts;
 using NexusMods.Games.RedEngine.ModInstallers;
 using NexusMods.Games.RedEngine.Witcher3;
 using NexusMods.Games.TestFramework;
+using NexusMods.Sdk.Jobs;
 using NexusMods.StandardGameLocators.TestHelpers;
 using Xunit.Abstractions;
 using Xunit.DependencyInjection;
@@ -17,7 +19,83 @@ public class Witcher3ModInstallerTests(ITestOutputHelper outputHelper) : ALibrar
     {
         return base.AddServices(services)
             .AddRedEngineGames()
-            .AddUniversalGameLocator<Witcher3Game>(new Version("4.04"));
+            .AddUniversalGameLocator<Witcher3Game>(new Version("4.04"))
+            .AddSingleton<IGuidedInstaller, ChoosingGuidedInstaller>();
+    }
+
+    private ChoosingGuidedInstaller GuidedInstaller => (ChoosingGuidedInstaller)ServiceProvider.GetRequiredService<IGuidedInstaller>();
+
+    [Fact]
+    public async Task VariantFolders_InstallOnlyTheChosenOnes()
+    {
+        GuidedInstaller.Choose = options => options.Where(option => option.Name == "mod_Hair4x");
+        var loadout = await CreateLoadout();
+        var archive = await AddFromPaths(["mod_Hair2x/content/blob0.bundle", "mod_Hair4x/content/blob0.bundle", "mod_Hair8x/content/blob0.bundle", "bin/x64/plugins/foo.asi"]);
+        var group = await Install(typeof(Witcher3ModInstaller), loadout, archive);
+
+        GuidedInstaller.AskedOptions.Should().OnlyContain(option => option.Type == OptionType.Available)
+            .And.Subject.Select(option => option.Name).Should().BeEquivalentTo("mod_Hair2x", "mod_Hair4x", "mod_Hair8x");
+        ChildrenFilesAndHashes(group).Select(row => row.GamePath.Path.ToString())
+            .Should().BeEquivalentTo("Mods/mod_Hair4x/content/blob0.bundle", "bin/x64/plugins/foo.asi");
+    }
+
+    [Fact]
+    public async Task OneModFolder_DoesNotAsk()
+    {
+        var loadout = await CreateLoadout();
+        var archive = await AddFromPaths(["Mods/modFoo/content/blob0.bundle", "DLC/dlcFoo/content/blob0.bundle", "bin/x64/plugins/foo.asi"]);
+        await Install(typeof(Witcher3ModInstaller), loadout, archive);
+
+        GuidedInstaller.AskedOptions.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task CancelledChoice_CancelsTheInstallation()
+    {
+        GuidedInstaller.Choose = null;
+        var loadout = await CreateLoadout();
+        var archive = await AddFromPaths(["mod_Hair2x/content/blob0.bundle", "mod_Hair4x/content/blob0.bundle"]);
+        var installer = Game.LibraryItemInstallers.OfType<Witcher3ModInstaller>().Single();
+
+        using var tx = Connection.BeginTransaction();
+        var group = new LoadoutItemGroup.New(tx, out var groupId)
+        {
+            IsGroup = true,
+            LoadoutItem = new LoadoutItem.New(tx, groupId) { Name = "test", LoadoutId = loadout },
+        };
+        var install = async () => await installer.ExecuteAsync(archive, group, tx, loadout, CancellationToken.None);
+
+        await install.Should().ThrowAsync<OperationCanceledException>();
+    }
+
+    [Theory]
+    [InlineData("Mods/modFoo/content/blob0.bundle", "modFoo")]
+    [InlineData("DLC/dlcFoo/content/blob0.bundle", null)]
+    [InlineData("bin/x64/plugins/foo.asi", null)]
+    public void ModFolders(string target, string? expected)
+    {
+        Witcher3ModInstaller.GetModFolder(target).Should().Be(expected);
+    }
+
+    // Answers the installer's question with Choose, or cancels when it is null
+    private sealed class ChoosingGuidedInstaller : IGuidedInstaller
+    {
+        public Func<Option[], IEnumerable<Option>>? Choose { get; set; } = options => options;
+        public Option[]? AskedOptions { get; private set; }
+
+        public void SetupInstaller(string name) { }
+        public void CleanupInstaller() { }
+        public void Dispose() { }
+
+        public Task<UserChoice> RequestUserChoice(GuidedInstallationStep installationStep, Percent progress, CancellationToken cancellationToken)
+        {
+            var group = installationStep.Groups.Single();
+            AskedOptions = group.Options;
+            if (Choose is null) return Task.FromResult(new UserChoice(new UserChoice.CancelInstallation()));
+
+            var selected = Choose(group.Options).Select(option => new SelectedOption(group.Id, option.Id)).ToArray();
+            return Task.FromResult(new UserChoice(new UserChoice.GoToNextStep(selected)));
+        }
     }
 
     public static IEnumerable<object[]> TestCaseData() =>

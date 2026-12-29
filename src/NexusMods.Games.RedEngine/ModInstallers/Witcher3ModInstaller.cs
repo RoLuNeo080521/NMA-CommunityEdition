@@ -1,6 +1,8 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using NexusMods.Abstractions.GuidedInstallers;
+using NexusMods.Abstractions.GuidedInstallers.ValueObjects;
 using NexusMods.Abstractions.Library.Installers;
 using NexusMods.Abstractions.Loadouts;
 using NexusMods.MnemonicDB.Abstractions;
@@ -8,6 +10,7 @@ using NexusMods.Paths;
 using NexusMods.Paths.Trees.Traits;
 using NexusMods.Sdk.Library;
 using NexusMods.Sdk.Games;
+using NexusMods.Sdk.Jobs;
 using NexusMods.Sdk.Loadouts;
 
 namespace NexusMods.Games.RedEngine.ModInstallers;
@@ -31,7 +34,7 @@ public class Witcher3ModInstaller : ALibraryArchiveInstaller
     {
     }
 
-    public override ValueTask<InstallerResult> ExecuteAsync(
+    public override async ValueTask<InstallerResult> ExecuteAsync(
         LibraryArchive.ReadOnly libraryArchive,
         LoadoutItemGroup.New loadoutGroup,
         ITransaction tx,
@@ -42,15 +45,66 @@ public class Witcher3ModInstaller : ALibraryArchiveInstaller
         var archiveName = Path.GetFileNameWithoutExtension(libraryArchive.AsLibraryFile().FileName.ToString());
         var archiveModName = ModFolderName(new string(archiveName.Where(char.IsLetterOrDigit).ToArray()));
 
-        var modFiles = tree.GetFiles()
+        var targets = tree.GetFiles()
             .Select(file => (File: file, Target: GetTargetPath(file.Item.Path.ToString().Split('/'), archiveModName)))
             .Where(row => row.Target is not null)
-            .Select(row => row.File.ToLoadoutFile(loadout.Id, loadoutGroup.Id, tx, new GamePath(LocationId.Game, row.Target!)))
+            .Select(row => (row.File, Target: row.Target!))
             .ToArray();
+        if (targets.Length == 0) return new NotSupported(Reason: "Archive contains no Witcher 3 mod folders");
 
-        return modFiles.Length == 0
-            ? ValueTask.FromResult<InstallerResult>(new NotSupported(Reason: "Archive contains no Witcher 3 mod folders"))
-            : ValueTask.FromResult<InstallerResult>(new Success());
+        // Archives often bundle variants of one mod as sibling folders, and the game would load all of them
+        var modFolders = targets.Select(row => GetModFolder(row.Target)).OfType<string>().Distinct().ToArray();
+        if (modFolders.Length > 1)
+        {
+            var chosen = await ChooseModFolders(archiveName, modFolders, cancellationToken);
+            targets = targets.Where(row => GetModFolder(row.Target) is not { } folder || chosen.Contains(folder)).ToArray();
+        }
+
+        foreach (var (file, target) in targets)
+            file.ToLoadoutFile(loadout.Id, loadoutGroup.Id, tx, new GamePath(LocationId.Game, target));
+
+        return new Success();
+    }
+
+    /// <summary>
+    /// Asks which of the archive's Mods/ folders to install, with none ticked so the user picks a variant on purpose.
+    /// Several can be picked: some archives bundle mods meant to be installed together.
+    /// </summary>
+    private async Task<HashSet<string>> ChooseModFolders(string archiveName, string[] modFolders, CancellationToken cancellationToken)
+    {
+        var options = modFolders
+            .Select(folder => new Option { Id = OptionId.From(Guid.NewGuid()), Type = OptionType.Available, Name = folder })
+            .ToArray();
+        var step = new GuidedInstallationStep
+        {
+            Id = StepId.From(Guid.NewGuid()),
+            Name = "Choose the mod folders to install",
+            Groups = [new OptionGroup { Id = GroupId.From(Guid.NewGuid()), Name = "Mod folders", Type = OptionGroupType.AtLeastOne, Options = options }],
+        };
+
+        using var guidedInstaller = ServiceProvider.GetRequiredService<IGuidedInstaller>();
+        guidedInstaller.SetupInstaller(archiveName);
+        try
+        {
+            var choice = await guidedInstaller.RequestUserChoice(step, Percent.Create(current: 1, maximum: 2), cancellationToken);
+            if (!choice.IsGoToNextStep) throw new OperationCanceledException("The user cancelled the installation");
+
+            var selected = choice.AsT2.SelectedOptions.Select(option => option.OptionId).ToHashSet();
+            return options.Where(option => selected.Contains(option.Id)).Select(option => option.Name).ToHashSet();
+        }
+        finally
+        {
+            guidedInstaller.CleanupInstaller();
+        }
+    }
+
+    /// <summary>
+    /// The Mods/ folder a target path is in, or null for DLC and bin files.
+    /// </summary>
+    internal static string? GetModFolder(string target)
+    {
+        var parts = target.Split('/');
+        return parts.Length > 2 && Is(parts[0], ModsFolder) ? parts[1] : null;
     }
 
     /// <summary>

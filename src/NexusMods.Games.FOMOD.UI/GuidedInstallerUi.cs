@@ -55,17 +55,19 @@ public sealed class GuidedInstallerUi : IGuidedInstaller
         IGuidedInstallerWindowViewModel windowViewModel,
         GuidedInstallerUi state)
     {
-        state._window = new GuidedInstallerWindow
+        var newWindow = new GuidedInstallerWindow
         {
             ViewModel = windowViewModel
         };
+        state._window = newWindow;
 
-        state._window.Show();
+        newWindow.Show();
 
+        // The window itself, not state._window: CleanupInstaller sets that field to null before Dispose removes the handler
         Observable
             .FromEventPattern(
-                addHandler => state._window.Closed += addHandler,
-                removeHandler => state._window.Closed -= removeHandler
+                addHandler => newWindow.Closed += addHandler,
+                removeHandler => newWindow.Closed -= removeHandler
             )
             .SubscribeWithErrorLogging(eventPattern =>
             {
