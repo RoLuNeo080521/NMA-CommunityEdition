@@ -162,6 +162,11 @@ public abstract class TreeDataGridAdapter<TModel, TKey> : ReactiveR3Object, ISea
                                     self.BeforeModelActivationHook(change.Current);
                                     change.Current.Activate();
                                 }
+
+                                // The selection model doesn't deselect rows that leave the source: a deleted row
+                                // would stay selected, and the next action on the selection would use it
+                                if (change.Reason is ChangeReason.Remove) self.SelectedModels.Remove(change.Current);
+                                if (change.Reason is ChangeReason.Update && change.Previous.HasValue) self.SelectedModels.Remove(change.Previous.Value);
                             }
 
                             self.Roots.ApplyChanges(changeSet);
