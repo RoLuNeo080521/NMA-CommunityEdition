@@ -11,7 +11,6 @@ using NexusMods.MnemonicDB.Abstractions;
 using NexusMods.Sdk.Loadouts;
 using R3;
 using CompositeDisposable = R3.CompositeDisposable;
-using GameInstallMetadata = NexusMods.Sdk.Games.GameInstallMetadata;
 
 namespace NexusMods.DataModel.Diagnostics;
 
@@ -80,21 +79,9 @@ internal sealed class DiagnosticManager : IDiagnosticManager
     {
         var diagnosticEmitters = loadout.InstallationInstance.GetGame().DiagnosticEmitters;
         
-        var db = _connection.Db;
         var synchronizer = loadout.InstallationInstance.GetGame().Synchronizer;
-        var metaData = loadout.Installation;
-        var hasPreviousLoadout = GameInstallMetadata.LastSyncedLoadoutTransaction.TryGetValue(metaData, out var lastId);
+        var syncTree = (await Task.Run(() => synchronizer.BuildSyncTreeFromLastScan(loadout), cancellationToken)).ToFrozenDictionary();
 
-        var lastScannedDiskState = await Task.Run(() => synchronizer.GetLastScannedDiskState(metaData), cancellationToken);
-        
-        var previousDiskState = hasPreviousLoadout ?
-            await Task.Run(() => synchronizer.GetPreviouslyAppliedDiskState(metaData), cancellationToken) : 
-            lastScannedDiskState;
-        
-        var baseSyncTree = synchronizer.BuildSyncTree(lastScannedDiskState, previousDiskState, loadout);
-        synchronizer.ProcessSyncTree(baseSyncTree);
-        var syncTree = baseSyncTree.ToFrozenDictionary();
-        
         try
         {
             List<Diagnostic> diagnostics = [];

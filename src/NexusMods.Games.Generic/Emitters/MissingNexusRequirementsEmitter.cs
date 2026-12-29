@@ -5,7 +5,6 @@ using NexusMods.Abstractions.Diagnostics.Emitters;
 using NexusMods.Abstractions.Diagnostics.References;
 using NexusMods.Abstractions.Diagnostics.Values;
 using NexusMods.Abstractions.Loadouts;
-using NexusMods.Abstractions.Loadouts.Extensions;
 using NexusMods.Abstractions.NexusModsLibrary;
 using NexusMods.Abstractions.NexusWebApi;
 using NexusMods.Abstractions.Telemetry;
@@ -43,7 +42,7 @@ public class MissingNexusRequirementsEmitter : ILoadoutDiagnosticEmitter
 
     public async IAsyncEnumerable<Diagnostic> Diagnose(Loadout.ReadOnly loadout, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        var mods = GetNexusMods(loadout);
+        var mods = NexusMod.FindByLoadout(loadout);
         if (mods.Length == 0) yield break;
 
         // A requirement is met by any enabled mod from the required page, including one from a collection
@@ -140,40 +139,5 @@ public class MissingNexusRequirementsEmitter : ILoadoutDiagnosticEmitter
             .Select(mod => (Mod: mod, Requirements: requirements.GetValueOrDefault(mod.File.Uid, [])))
             .Where(tuple => tuple.Requirements.Length > 0)
             .ToArray();
-    }
-
-    /// <summary>
-    /// The mods of the loadout that come from Nexus Mods, enabled or not, in the order they were added.
-    /// </summary>
-    private static NexusMod[] GetNexusMods(Loadout.ReadOnly loadout)
-    {
-        return LoadoutItem.FindByLoadout(loadout.Db, loadout)
-            .OfTypeLoadoutItemGroup()
-            .OfTypeLibraryLinkedLoadoutItem()
-            .Select(linkedItem => linkedItem.LibraryItem.TryGetAsNexusModsLibraryItem(out var nexusModsLibraryItem)
-                ? new NexusMod(
-                    linkedItem.AsLoadoutItemGroup(),
-                    nexusModsLibraryItem.ModPageMetadata,
-                    nexusModsLibraryItem.FileMetadata,
-                    IsEnabled: linkedItem.AsLoadoutItemGroup().AsLoadoutItem().IsEnabled(),
-                    IsInReadOnlyCollection: IsInReadOnlyCollection(linkedItem.AsLoadoutItemGroup().AsLoadoutItem()))
-                : null)
-            .OfType<NexusMod>()
-            .OrderBy(mod => mod.Group.Id)
-            .ToArray();
-    }
-
-    /// <summary>
-    /// Whether the nearest collection of the item is read-only, like a collection installed from Nexus Mods.
-    /// </summary>
-    private static bool IsInReadOnlyCollection(LoadoutItem.ReadOnly item)
-    {
-        foreach (var parent in item.GetThisAndParents())
-        {
-            if (parent.TryGetAsLoadoutItemGroup(out var group) && group.TryGetAsCollectionGroup(out var collectionGroup))
-                return collectionGroup.IsReadOnly;
-        }
-
-        return false;
     }
 }

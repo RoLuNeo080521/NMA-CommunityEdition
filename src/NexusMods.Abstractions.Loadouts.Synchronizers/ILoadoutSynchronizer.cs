@@ -28,6 +28,22 @@ public interface ILoadoutSynchronizer
     Dictionary<GamePath, SyncNode> BuildSyncTree<T>(T latestDiskState, T previousDiskState, Loadout.ReadOnly loadout) where T : IEnumerable<PathPartPair>;
     
     /// <summary>
+    /// Builds a processed sync tree from the last scan of the game folder, without reading the folder again.
+    /// </summary>
+    public Dictionary<GamePath, SyncNode> BuildSyncTreeFromLastScan(Loadout.ReadOnly loadout)
+    {
+        var metadata = loadout.Installation;
+        var lastScannedDiskState = GetLastScannedDiskState(metadata);
+        var previousDiskState = Sdk.Games.GameInstallMetadata.LastSyncedLoadoutTransaction.TryGetValue(metadata, out _)
+            ? GetPreviouslyAppliedDiskState(metadata)
+            : lastScannedDiskState;
+
+        var syncTree = BuildSyncTree(lastScannedDiskState, previousDiskState, loadout);
+        ProcessSyncTree(syncTree);
+        return syncTree;
+    }
+
+    /// <summary>
     /// Processes the sync tree to create the signature and actions for each file, changes are made in-place on the tree.
     /// </summary>
     void ProcessSyncTree(Dictionary<GamePath, SyncNode> syncTree);

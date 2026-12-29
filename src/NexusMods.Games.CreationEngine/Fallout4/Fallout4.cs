@@ -95,4 +95,6 @@ public class Fallout4 : ICreationEngineGame, IGameData<Fallout4>
     public GamePath GetPrimaryFile(GameInstallation installation) => new(LocationId.Game, "Fallout4.exe");
 
     public GamePath PluginsFile => Fallout4KnownPaths.PluginsFile;
+
+    public string LootName => "fallout4";
 }

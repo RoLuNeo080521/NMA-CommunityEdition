@@ -198,6 +198,7 @@ public static class Services
             .AddViewModel<CollectionDownloadViewModel, ICollectionDownloadViewModel>()
             
             .AddView<LoadOrderView, ILoadOrderViewModel>()
+            .AddView<RecommendedOrderView, IRecommendedOrderViewModel>()
 
             .AddView<UpgradeToPremiumView, IUpgradeToPremiumViewModel>()
             .AddViewModel<UpgradeToPremiumViewModel, IUpgradeToPremiumViewModel>()

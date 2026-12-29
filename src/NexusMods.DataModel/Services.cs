@@ -6,6 +6,7 @@ using NexusMods.Abstractions.GC;
 using NexusMods.Abstractions.Loadouts;
 using NexusMods.Abstractions.Loadouts.Sorting;
 using NexusMods.Abstractions.Loadouts.Synchronizers;
+using NexusMods.Abstractions.Loadouts.Synchronizers.Conflicts;
 using NexusMods.Abstractions.Serialization.ExpressionGenerator;
 using NexusMods.DataModel.CommandLine.Verbs;
 using NexusMods.DataModel.Diagnostics;
@@ -117,6 +118,7 @@ public static class Services
         coll.AddSingleton<UndoService>();
 
         coll.AddSingleton<ILoadoutManager, LoadoutManager>();
+        coll.AddSingleton<IModOrderAdvisor, ModOrderAdvisor>();
 
         // Verbs
         coll.AddLoadoutManagementVerbs()

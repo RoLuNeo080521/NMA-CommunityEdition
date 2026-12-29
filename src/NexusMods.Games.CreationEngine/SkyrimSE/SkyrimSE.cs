@@ -91,4 +91,6 @@ public class SkyrimSE : ICreationEngineGame, IGameData<SkyrimSE>
     public GamePath GetPrimaryFile(GameInstallation installation) => new(LocationId.Game, "SkyrimSE.exe");
 
     public GamePath PluginsFile => new(LocationId.AppData, "Plugins.txt");
+
+    public string LootName => "skyrimse";
 }

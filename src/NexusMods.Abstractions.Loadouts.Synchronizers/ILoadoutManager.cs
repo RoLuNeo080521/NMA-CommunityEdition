@@ -120,4 +120,11 @@ public interface ILoadoutManager
     /// Make items in <paramref name="winnerIds"/> win all file conflicts.
     /// </summary>
     ValueTask WinAllFileConflicts(LoadoutItemGroupPriorityId[] winnerIds);
+
+    /// <summary>
+    /// Changes the priority of all the items of a loadout.
+    /// </summary>
+    /// <param name="loadoutId">The loadout.</param>
+    /// <param name="order">The items, the ones that win last. The ones that aren't in the list win over them.</param>
+    ValueTask SetFileConflictOrder(LoadoutId loadoutId, LoadoutItemGroupPriorityId[] order);
 }

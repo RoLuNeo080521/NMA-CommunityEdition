@@ -1,0 +1,125 @@
+<sdk:R3UserControl x:TypeArguments="local:IRecommendedOrderViewModel"
+                   xmlns="https://github.com/avaloniaui"
+                   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                   xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+                   xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+                   xmlns:sdk="clr-namespace:NexusMods.UI.Sdk;assembly=NexusMods.UI.Sdk"
+                   xmlns:local="clr-namespace:NexusMods.App.UI.Pages.Sorting"
+                   xmlns:controls="clr-namespace:NexusMods.App.UI.Controls"
+                   xmlns:icons="clr-namespace:NexusMods.UI.Sdk.Icons;assembly=NexusMods.UI.Sdk"
+                   mc:Ignorable="d" d:DesignWidth="800"
+                   x:Class="NexusMods.App.UI.Pages.Sorting.RecommendedOrderView"
+                   x:DataType="local:IRecommendedOrderViewModel">
+
+    <sdk:R3UserControl.Styles>
+        <Style Selector="TextBlock">
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style Selector="TextBlock.Title">
+            <Setter Property="Theme" Value="{StaticResource BodyMDSemiTheme}" />
+            <Setter Property="Foreground" Value="{StaticResource NeutralStrongBrush}" />
+        </Style>
+        <Style Selector="TextBlock.Name">
+            <Setter Property="Theme" Value="{StaticResource BodySMSemiTheme}" />
+            <Setter Property="Foreground" Value="{StaticResource NeutralStrongBrush}" />
+        </Style>
+        <Style Selector="TextBlock.Description">
+            <Setter Property="Theme" Value="{StaticResource BodySMNormalTheme}" />
+            <Setter Property="Foreground" Value="{StaticResource NeutralSubduedBrush}" />
+        </Style>
+    </sdk:R3UserControl.Styles>
+
+    <!-- the dialog has its own scroll bar -->
+    <StackPanel Spacing="24" Margin="0 0 16 0">
+
+        <!-- introduction, what else changes, and what couldn't be checked -->
+        <StackPanel Spacing="4">
+            <Grid x:Name="IntroductionGrid" ColumnDefinitions="*, Auto">
+                <StackPanel Grid.Column="0" Spacing="4">
+                    <TextBlock Classes="Description"
+                               Text="These mods should win some of the conflicts that they lose now. Untick the ones you want to leave as they are." />
+                    <TextBlock Classes="Description" Text="{CompiledBinding Consequences.Value}" />
+                </StackPanel>
+                <controls:StandardButton Grid.Column="1"
+                                         Margin="16 0 0 0"
+                                         MinWidth="80"
+                                         VerticalAlignment="Top"
+                                         Text="{CompiledBinding ToggleAllText.Value}"
+                                         Command="{CompiledBinding ToggleAllCommand}"
+                                         Type="Tertiary"
+                                         Size="Small"
+                                         Fill="Weak" />
+            </Grid>
+            <ItemsControl ItemsSource="{CompiledBinding Warnings}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="x:String">
+                        <Grid ColumnDefinitions="Auto, *">
+                            <icons:UnifiedIcon Grid.Column="0"
+                                               Value="{x:Static icons:IconValues.Warning}"
+                                               Foreground="{StaticResource WarningStrongBrush}"
+                                               VerticalAlignment="Top"
+                                               Margin="0 1 8 0"
+                                               Size="16" />
+                            <TextBlock Grid.Column="1" Classes="Description" Text="{CompiledBinding}" />
+                        </Grid>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+
+        <!-- suggestions -->
+        <ItemsControl ItemsSource="{CompiledBinding Sections}">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <StackPanel Spacing="24" />
+                </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate DataType="local:RecommendedOrderSection">
+                    <StackPanel Spacing="8">
+                        <TextBlock Classes="Title" Text="{CompiledBinding Title}" />
+                        <TextBlock Classes="Description" Text="{CompiledBinding Description}" />
+                        <ItemsControl ItemsSource="{CompiledBinding Items}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="local:RecommendedOrderItem">
+                                    <CheckBox IsChecked="{CompiledBinding IsAccepted.Value}"
+                                              HorizontalAlignment="Stretch"
+                                              HorizontalContentAlignment="Stretch"
+                                              Margin="0 4">
+                                        <StackPanel Spacing="2">
+                                            <TextBlock Classes="Name" Text="{CompiledBinding Name}" />
+                                            <ItemsControl ItemsSource="{CompiledBinding Changes}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="x:String">
+                                                        <TextBlock Classes="Description" Text="{CompiledBinding}" />
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+                                    </CheckBox>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <!-- what only the player can change -->
+        <StackPanel x:Name="NotesPanel" Spacing="8">
+            <TextBlock Classes="Title" Text="Conflicts that only you can change" />
+            <TextBlock Classes="Description" Text="These mods should win too, but it doesn't depend on the order in the app." />
+            <ItemsControl ItemsSource="{CompiledBinding Notes}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="local:RecommendedOrderNote">
+                        <StackPanel Spacing="2" Margin="0 4">
+                            <TextBlock Classes="Name" Text="{CompiledBinding Name}" />
+                            <TextBlock Classes="Description" Text="{CompiledBinding Description}" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+    </StackPanel>
+
+</sdk:R3UserControl>

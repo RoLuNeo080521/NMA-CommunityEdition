@@ -19,9 +19,30 @@
         </controls:EmptyState.Subtitle>
 
         <!-- treedatagrid and trophy bar -->
-        <Grid x:Name="MainGrid" ColumnDefinitions="*, Auto">
+        <Grid x:Name="MainGrid" ColumnDefinitions="*, Auto" RowDefinitions="Auto, *">
 
-            <TreeDataGrid Grid.Column="0"
+            <controls:Toolbar Grid.Row="0" Grid.ColumnSpan="2" Margin="0 0 0 12">
+                <ItemsControl>
+                    <controls:StandardButton x:Name="RecommendOrderButton"
+                                             Text="Recommended Order"
+                                             Type="Tertiary"
+                                             Size="Toolbar"
+                                             Fill="None"
+                                             ShowIcon="Left"
+                                             LeftIcon="{x:Static icons:IconValues.Lightbulb}"
+                                             ToolTip.Tip="Suggests changes to the order of your mods, with the reasons. You choose the ones you want." />
+                    <controls:StandardButton x:Name="UndoRecommendedOrderButton"
+                                             Text="Undo"
+                                             Type="Tertiary"
+                                             Size="Toolbar"
+                                             Fill="None"
+                                             ShowIcon="Left"
+                                             LeftIcon="{x:Static icons:IconValues.Undo}"
+                                             ToolTip.Tip="Restores the order from before the last recommended changes" />
+                </ItemsControl>
+            </controls:Toolbar>
+
+            <TreeDataGrid Grid.Row="1" Grid.Column="0"
                           x:Name="FileConflictsTreeDataGrid"
                           CanUserResizeColumns="False"
                           CanUserSortColumns="False"
@@ -156,7 +177,7 @@
             </TreeDataGrid>
 
             <!-- right column (trophy bar) -->
-            <Grid x:Name="TrophyBarColumnGrid" RowDefinitions="Auto, *" Grid.Column="1">
+            <Grid x:Name="TrophyBarColumnGrid" RowDefinitions="Auto, *" Grid.Row="1" Grid.Column="1">
                 <controls:StandardButton Grid.Row="0" x:Name="InfoAlertButton"
                                          DockPanel.Dock="Top"
                                          ShowIcon="Left"

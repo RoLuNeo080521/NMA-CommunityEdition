@@ -115,6 +115,41 @@ internal partial class LoadoutManager
     }
 
     /// <summary>
+    /// Changes the priority of all the items.
+    /// </summary>
+    private class SetPrioritiesTxFunc : ITxFunction
+    {
+        private readonly LoadoutId _loadoutId;
+        private readonly LoadoutItemGroupPriorityId[] _order;
+
+        public SetPrioritiesTxFunc(LoadoutId loadoutId, LoadoutItemGroupPriorityId[] order)
+        {
+            _loadoutId = loadoutId;
+            _order = order;
+        }
+
+        public bool Equals(ITxFunction? obj) => obj is SetPrioritiesTxFunc other && other._loadoutId == _loadoutId;
+        public override int GetHashCode() => _loadoutId.GetHashCode();
+
+        public void Apply(ITransaction tx, IDb basis)
+        {
+            var positions = _order.Index().ToDictionary(row => row.Item, row => row.Index);
+
+            // An item added in the meantime isn't in the list. It has the highest priority, like any new item.
+            var priorities = LoadoutItemGroupPriority
+                .FindByLoadout(basis, _loadoutId)
+                .OrderBy(model => positions.GetValueOrDefault(model.LoadoutItemGroupPriorityId, int.MaxValue))
+                .ThenBy(static model => model.Priority);
+
+            var start = 0UL;
+            foreach (var model in priorities)
+            {
+                tx.Add(model.Id, LoadoutItemGroupPriority.Priority, ConflictPriority.From(++start));
+            }
+        }
+    }
+
+    /// <summary>
     /// Adds a priority to an item.
     /// </summary>
     private class AddPriorityTxFunc : ITxFunction

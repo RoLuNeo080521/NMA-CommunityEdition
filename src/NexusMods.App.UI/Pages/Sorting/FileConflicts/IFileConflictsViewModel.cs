@@ -13,4 +13,14 @@ public interface IFileConflictsViewModel : IViewModelInterface
     IReadOnlyBindableReactiveProperty<ListSortDirection> SortDirectionCurrent { get; }
 
     IReadOnlyBindableReactiveProperty<bool> IsAscending { get; }
+
+    /// <summary>
+    /// Suggests changes to the order of the mods, and applies the ones that the player accepts.
+    /// </summary>
+    R3.ReactiveCommand<Unit> RecommendOrderCommand { get; }
+
+    /// <summary>
+    /// Restores the order from before the last recommended changes.
+    /// </summary>
+    R3.ReactiveCommand<Unit> UndoRecommendedOrderCommand { get; }
 }
