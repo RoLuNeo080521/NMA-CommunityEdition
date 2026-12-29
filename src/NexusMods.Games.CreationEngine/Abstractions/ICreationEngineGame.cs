@@ -9,4 +9,9 @@ namespace NexusMods.Games.CreationEngine.Abstractions;
 public interface ICreationEngineGame : IGame
 {
     public GamePath PluginsFile { get; }
+
+    /// <summary>
+    /// The name that LOOT, a community tool that sorts plugins, gives to the game in https://github.com/loot.
+    /// </summary>
+    public string LootName { get; }
 }

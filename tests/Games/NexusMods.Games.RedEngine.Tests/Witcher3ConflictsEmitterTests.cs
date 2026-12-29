@@ -38,6 +38,21 @@ public class Witcher3ConflictsEmitterTests(ITestOutputHelper helper)
     }
 
     [Fact]
+    public async Task ModFolderThatTheWrongModWins_IsANoteOfTheRecommendedOrder()
+    {
+        var loadout = await CreateLoadout();
+        var baseMod = await AddMod(loadout, "Base", ($"Mods/modA/{Script}", "base"));
+        var patch = await AddMod(loadout, "Patch", ($"Mods/modB/{Script}", "patch"));
+
+        var advice = await GetAdvice(loadout, winner: patch, loser: baseMod);
+
+        advice.Suggestions.Should().BeEmpty("the priority of the mods makes no difference");
+        var note = advice.Notes.Should().ContainSingle().Which;
+        (note.WinnerName, note.LoserName, note.Conflicts).Should().Be(("Patch", "Base", "1 script"));
+        note.ManualFix.Should().Contain("rename the one of Patch in Mods");
+    }
+
+    [Fact]
     public async Task IdenticalScripts_HaveNoConflict()
     {
         var loadout = await CreateLoadout();

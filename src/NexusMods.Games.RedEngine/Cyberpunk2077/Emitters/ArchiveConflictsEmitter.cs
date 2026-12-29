@@ -12,6 +12,7 @@ using NexusMods.Games.Generic.Emitters;
 using NexusMods.Games.RedEngine.Archives;
 using NexusMods.Games.RedEngine.Cyberpunk2077.Archives;
 using NexusMods.Games.RedEngine.Cyberpunk2077.SortOrder;
+using NexusMods.MnemonicDB.Abstractions;
 using NexusMods.Paths;
 using NexusMods.Sdk.FileStore;
 using NexusMods.Sdk.Games;
@@ -57,17 +58,38 @@ public class ArchiveConflictsEmitter : ILoadoutDiagnosticEmitter
     {
         await Task.Yield();
 
-        var archives = await GetArchivesInLoadOrder(loadout, syncTree, cancellationToken);
-        var conflicts = await _conflictFinder.FindConflicts(
-            archives.Select(file => new ResourceConflictFinder.ModArchive(LoadoutItem.Load(loadout.Db, file.EntityId).ParentId, file.Hash)),
-            cancellationToken
-        );
+        var conflicts = await FindConflicts(loadout, syncTree, cancellationToken);
         if (conflicts.Length == 0) yield break;
 
         yield return Diagnostics.CreateArchiveConflicts(
             ModCount: ConflictList.CountMods(conflicts),
             Conflicts: ConflictList.Format(loadout, conflicts, unit: "resource")
         );
+    }
+
+    /// <summary>
+    /// Finds the mods in conflict, the ones with the most resources first.
+    /// </summary>
+    internal async Task<ModConflict[]> FindConflicts(Loadout.ReadOnly loadout, IReadOnlyDictionary<GamePath, SyncNode> syncTree, CancellationToken cancellationToken)
+    {
+        var archives = await GetArchivesInLoadOrder(loadout, syncTree, cancellationToken);
+        return await _conflictFinder.FindConflicts(
+            archives.Select(file => new ResourceConflictFinder.ModArchive(LoadoutItem.Load(loadout.Db, file.EntityId).ParentId, file.Hash)),
+            cancellationToken
+        );
+    }
+
+    /// <summary>
+    /// The mods with archives that the game loads in the order of their names, unlike the ones of the REDmods.
+    /// </summary>
+    internal static HashSet<EntityId> GetModsWithNamedArchives(Loadout.ReadOnly loadout, IReadOnlyDictionary<GamePath, SyncNode> syncTree)
+    {
+        return syncTree
+            .Where(pair => pair.Key.Parent == ArchiveFolder
+                           && pair.Key.Extension == ArchiveExtension
+                           && pair.Value is { HaveLoadout: true, SourceItemType: LoadoutSourceItemType.Loadout })
+            .Select(pair => LoadoutItem.Load(loadout.Db, pair.Value.Loadout.EntityId).ParentId.Value)
+            .ToHashSet();
     }
 
     /// <summary>
@@ -80,7 +102,7 @@ public class ArchiveConflictsEmitter : ILoadoutDiagnosticEmitter
     /// </remarks>
     private async Task<IEnumerable<SyncNodePart>> GetArchivesInLoadOrder(
         Loadout.ReadOnly loadout,
-        FrozenDictionary<GamePath, SyncNode> syncTree,
+        IReadOnlyDictionary<GamePath, SyncNode> syncTree,
         CancellationToken cancellationToken)
     {
         var files = syncTree
@@ -117,7 +139,7 @@ public class ArchiveConflictsEmitter : ILoadoutDiagnosticEmitter
             );
     }
 
-    private async Task<Dictionary<string, int>> GetArchiveOrder(FrozenDictionary<GamePath, SyncNode> syncTree, CancellationToken cancellationToken)
+    private async Task<Dictionary<string, int>> GetArchiveOrder(IReadOnlyDictionary<GamePath, SyncNode> syncTree, CancellationToken cancellationToken)
     {
         if (!syncTree.TryGetValue(ArchiveOrderFile, out var node) || !node.HaveLoadout) return [];
         if (!await _fileStore.HaveFile(node.Loadout.Hash)) return [];

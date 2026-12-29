@@ -26,6 +26,8 @@ using NexusMods.Sdk.Games;
 using NexusMods.Sdk.Loadouts;
 using NexusMods.Sdk.Resources;
 using NexusMods.UI.Sdk;
+using NexusMods.UI.Sdk.Dialog;
+using NexusMods.UI.Sdk.Dialog.Enums;
 using R3;
 using ReactiveUI;
 
@@ -41,6 +43,13 @@ public class FileConflictsViewModel : AViewModel<IFileConflictsViewModel>, IFile
     public IReadOnlyBindableReactiveProperty<bool> IsAscending { get; }
 
     public R3.ReactiveCommand SwitchSortDirectionCommand { get; }
+
+    private readonly IModOrderAdvisor _modOrderAdvisor;
+    private readonly BindableReactiveProperty<bool> _isRecommendingOrder = new(false);
+    private readonly BindableReactiveProperty<bool> _canUndoRecommendedOrder;
+
+    public R3.ReactiveCommand<Unit> RecommendOrderCommand { get; }
+    public R3.ReactiveCommand<Unit> UndoRecommendedOrderCommand { get; }
 
     public FileConflictsViewModel(IServiceProvider serviceProvider, IWindowManager windowManager, LoadoutId loadoutId)
     {
@@ -63,6 +72,18 @@ public class FileConflictsViewModel : AViewModel<IFileConflictsViewModel>, IFile
             _sortDirectionCurrent.Value = newDirection;
         });
         
+        _modOrderAdvisor = serviceProvider.GetRequiredService<IModOrderAdvisor>();
+        _canUndoRecommendedOrder = new BindableReactiveProperty<bool>(_modOrderAdvisor.CanUndo(loadoutId));
+
+        RecommendOrderCommand = _isRecommendingOrder.Select(isRunning => !isRunning).ToReactiveCommand<Unit>(
+            async (_, cancellationToken) => await RecommendOrder(loadoutId, windowManager, cancellationToken)
+        );
+        UndoRecommendedOrderCommand = _canUndoRecommendedOrder.ToReactiveCommand<Unit>(async (_, _) =>
+        {
+            await _modOrderAdvisor.Undo(loadoutId);
+            _canUndoRecommendedOrder.Value = _modOrderAdvisor.CanUndo(loadoutId);
+        });
+
         TreeDataGridAdapter = new FileConflictsTreeDataGridAdapter(serviceProvider, connection, synchronizer, SortDirectionCurrent.AsObservable(), loadoutId);
 
         this.WhenActivated(disposables =>
@@ -113,6 +134,43 @@ public class FileConflictsViewModel : AViewModel<IFileConflictsViewModel>, IFile
             },
             awaitOperation: AwaitOperation.Drop).AddTo(disposables);
         });
+    }
+
+    private async Task RecommendOrder(LoadoutId loadoutId, IWindowManager windowManager, CancellationToken cancellationToken)
+    {
+        ModOrderAdvice advice;
+
+        // The first time, the information about the mods has to be downloaded
+        _isRecommendingOrder.Value = true;
+        try
+        {
+            advice = await _modOrderAdvisor.GetAdvice(loadoutId, cancellationToken);
+        }
+        finally
+        {
+            _isRecommendingOrder.Value = false;
+        }
+
+        if (advice.Suggestions.Count == 0 && advice.Notes.Count == 0)
+        {
+            var text = string.Join("\n\n", advice.Warnings.Prepend("No change to recommend: the right mods already win the conflicts, as far as the app can tell."));
+            await windowManager.ShowDialog(DialogFactory.CreateStandardDialog("Recommended Order", new StandardDialogParameters { Text = text }, [DialogStandardButtons.Close]), DialogWindowType.Modal);
+            return;
+        }
+
+        DialogButtonDefinition[] buttons = advice.Suggestions.Count == 0
+            ? [DialogStandardButtons.Close]
+            : [DialogStandardButtons.Cancel, new DialogButtonDefinition("Change order", ButtonDefinitionId.Accept, ButtonAction.Accept, ButtonStyling.Primary)];
+
+        var viewModel = new RecommendedOrderViewModel(advice);
+        var result = await windowManager.ShowDialog(DialogFactory.CreateDialog("Recommended Order", buttons, viewModel, DialogWindowSize.Large), DialogWindowType.Modal);
+        if (result.ButtonId != ButtonDefinitionId.Accept) return;
+
+        var acceptedSuggestions = viewModel.AcceptedSuggestions;
+        if (acceptedSuggestions.Count == 0) return;
+
+        await _modOrderAdvisor.Apply(loadoutId, advice.GetPreview(acceptedSuggestions).Order);
+        _canUndoRecommendedOrder.Value = _modOrderAdvisor.CanUndo(loadoutId);
     }
 
     private async Task Move(EntityId toMove, FileConflictsComponents.NeighbourIds neighbourIds, ListSortDirection sortDirection, bool moveUp)

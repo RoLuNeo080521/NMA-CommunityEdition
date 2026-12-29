@@ -65,7 +65,7 @@ public class ModFolderConflictsEmitter : ILoadoutDiagnosticEmitter
     {
         await Task.Yield();
 
-        var scriptConflicts = GetScriptConflicts(GetFilesInLoadOrder(loadout, syncTree, ScriptExtension));
+        var scriptConflicts = FindScriptConflicts(loadout, syncTree);
         if (scriptConflicts.Length > 0)
         {
             yield return Diagnostics.CreateScriptConflicts(
@@ -74,11 +74,7 @@ public class ModFolderConflictsEmitter : ILoadoutDiagnosticEmitter
             );
         }
 
-        var bundles = GetFilesInLoadOrder(loadout, syncTree, BundleExtension);
-        var bundleConflicts = await _bundleConflictFinder.FindConflicts(
-            bundles.Select(file => new ResourceConflictFinder.ModArchive(file.Mod, file.Hash, file.IsMerge)),
-            cancellationToken
-        );
+        var bundleConflicts = await FindBundleConflicts(loadout, syncTree, cancellationToken);
         if (bundleConflicts.Length > 0)
         {
             yield return Diagnostics.CreateBundleConflicts(
@@ -88,6 +84,18 @@ public class ModFolderConflictsEmitter : ILoadoutDiagnosticEmitter
         }
     }
 
+    internal static ModConflict[] FindScriptConflicts(Loadout.ReadOnly loadout, IReadOnlyDictionary<GamePath, SyncNode> syncTree)
+        => GetScriptConflicts(GetFilesInLoadOrder(loadout, syncTree, ScriptExtension));
+
+    internal Task<ModConflict[]> FindBundleConflicts(Loadout.ReadOnly loadout, IReadOnlyDictionary<GamePath, SyncNode> syncTree, CancellationToken cancellationToken)
+    {
+        var bundles = GetFilesInLoadOrder(loadout, syncTree, BundleExtension);
+        return _bundleConflictFinder.FindConflicts(
+            bundles.Select(file => new ResourceConflictFinder.ModArchive(file.Mod, file.Hash, file.IsMerge)),
+            cancellationToken
+        );
+    }
+
     /// <summary>
     /// The files of the mods with this extension. The ones the game uses first come first.
     /// </summary>
@@ -95,7 +103,7 @@ public class ModFolderConflictsEmitter : ILoadoutDiagnosticEmitter
     /// The order comes from WitcherScriptMerger/LoadOrder/LoadOrderComparer.cs in https://github.com/IDCs/WitcherScriptMerger:
     /// the game loads the folders of the mods in the ASCII order of their names in lower case.
     /// </remarks>
-    private static ModFile[] GetFilesInLoadOrder(Loadout.ReadOnly loadout, FrozenDictionary<GamePath, SyncNode> syncTree, Extension extension)
+    private static ModFile[] GetFilesInLoadOrder(Loadout.ReadOnly loadout, IReadOnlyDictionary<GamePath, SyncNode> syncTree, Extension extension)
     {
         return syncTree
             .Where(pair => pair.Key.Extension == extension

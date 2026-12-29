@@ -79,7 +79,7 @@ This is common, and often goes unnoticed. If one of the mods below doesn't work 
 ### How to Resolve
 If you want both mods, look on their pages for a patch that makes them work together. If you don't need one of them, disable it.
 
-You can also choose which mod wins: open the **Rules** tab of your installed mods, then **File Conflicts** and give the greater priority to the mod that should win. The new order is used the next time you press **Play** or **Apply**. A plugin always loads after the ones it requires, whatever the priority of the mods.
+You can also choose which mod wins: open the **Rules** tab of your installed mods, then **File Conflicts** and give the greater priority to the mod that should win. The **Recommended Order** button there suggests changes, with the rules of [LOOT](https://loot.github.io). The new order is used the next time you press **Play** or **Apply**. A plugin always loads after the ones it requires, whatever the priority of the mods.
 
 To see what each mod changes in a record, use [xEdit](https://tes5edit.github.io/).
 

@@ -59,7 +59,7 @@ public class Witcher3Game : IGame, IGameData<Witcher3Game>
             new UndeployableLoadoutDueToMissingGameFiles(provider),
             new MissingNexusRequirementsEmitter(provider),
             new FileConflictsEmitter(),
-            new ModFolderConflictsEmitter(provider),
+            provider.GetRequiredService<ModFolderConflictsEmitter>(),
         ];
 
         LibraryItemInstallers =

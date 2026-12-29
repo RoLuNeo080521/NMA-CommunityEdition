@@ -73,6 +73,15 @@ query QueryModsRequirements($uids: [ID!]!, $count: Int!)
     }
 }
 
+query QueryModFileCategories($uids: [ID!]!, $count: Int!) {
+    modFilesByUid(uids: $uids, count: $count) {
+        nodes {
+            uid
+            category
+        }
+    }
+}
+
 query QueryModFile($uid: ID!) {
     modFilesByUid(uids: [$uid]) {
         nodes {

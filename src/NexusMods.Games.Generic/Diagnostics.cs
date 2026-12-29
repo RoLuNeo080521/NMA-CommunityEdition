@@ -195,7 +195,7 @@ This is often intended, as with a patch or a texture replacer, and then there is
 {Conflicts}
 
 ### How to Resolve
-To choose which mod wins, open the **Rules** tab of your installed mods, then **File Conflicts**. The page lists the files of each conflict, and lets you move a mod so that it wins or loses. If you don't need one of the two mods, disable it.
+To choose which mod wins, open the **Rules** tab of your installed mods, then **File Conflicts**. The page lists the files of each conflict, and lets you move a mod so that it wins or loses. Its **Recommended Order** button suggests which mods should win, with the reasons. If you don't need one of the two mods, disable it.
 
 ### Technical Details
 Only the files with different contents are counted. Mods that change the same thing in the game without sharing a file aren't detected.

@@ -21,6 +21,7 @@
     </ItemGroup>
     <ItemGroup>
       <PackageReference Include="Mutagen.Bethesda.Core" />
+      <PackageReference Include="YamlDotNet" />
     </ItemGroup>
 
 </Project>

@@ -33,6 +33,13 @@ public partial class FileConflictsView : R3UserControl<IFileConflictsViewModel>
                     static (view, isSourceEmpty) => view.EmptyState.IsActive = isSourceEmpty)
                 .AddTo(disposables);
             
+            // Recommended order
+            this.BindCommand(ViewModel, vm => vm.RecommendOrderCommand, view => view.RecommendOrderButton)
+                .AddTo(disposables);
+
+            this.BindCommand(ViewModel, vm => vm.UndoRecommendedOrderCommand, view => view.UndoRecommendedOrderButton)
+                .AddTo(disposables);
+
             // Trophy bar
             this.OneWayR3Bind(view => view.BindableViewModel, vm => vm.SortDirectionCurrent,
                     static (view, sortDirection) =>
