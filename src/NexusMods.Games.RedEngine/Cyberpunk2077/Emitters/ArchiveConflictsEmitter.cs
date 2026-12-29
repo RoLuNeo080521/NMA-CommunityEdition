@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Collections.Frozen;
 using System.Runtime.CompilerServices;
 using System.Text;
@@ -10,10 +9,9 @@ using NexusMods.Abstractions.Diagnostics.Emitters;
 using NexusMods.Abstractions.Loadouts;
 using NexusMods.Abstractions.Loadouts.Synchronizers;
 using NexusMods.Games.Generic.Emitters;
+using NexusMods.Games.RedEngine.Archives;
 using NexusMods.Games.RedEngine.Cyberpunk2077.Archives;
 using NexusMods.Games.RedEngine.Cyberpunk2077.SortOrder;
-using NexusMods.Hashing.xxHash3;
-using NexusMods.MnemonicDB.Abstractions;
 using NexusMods.Paths;
 using NexusMods.Sdk.FileStore;
 using NexusMods.Sdk.Games;
@@ -34,23 +32,17 @@ public class ArchiveConflictsEmitter : ILoadoutDiagnosticEmitter
 
     private readonly IServiceProvider _serviceProvider;
     private readonly IFileStore _fileStore;
-    private readonly ILogger _logger;
-
-    /// <summary>
-    /// The archives already read, by the hash of the file. Null for a damaged one.
-    /// </summary>
-    private readonly ConcurrentDictionary<Hash, ResourceArchive?> _archives = new();
-
-    /// <summary>
-    /// An archive of the loadout.
-    /// </summary>
-    private readonly record struct ModArchive(EntityId Mod, Hash Hash, ResourceArchive Content);
+    private readonly ResourceConflictFinder _conflictFinder;
 
     public ArchiveConflictsEmitter(IServiceProvider serviceProvider)
     {
         _serviceProvider = serviceProvider;
         _fileStore = serviceProvider.GetRequiredService<IFileStore>();
-        _logger = serviceProvider.GetRequiredService<ILogger<ArchiveConflictsEmitter>>();
+        _conflictFinder = new ResourceConflictFinder(
+            _fileStore,
+            serviceProvider.GetRequiredService<ILogger<ArchiveConflictsEmitter>>(),
+            RedArchiveReader.ReadAsync
+        );
     }
 
     public IAsyncEnumerable<Diagnostic> Diagnose(Loadout.ReadOnly loadout, CancellationToken cancellationToken)
@@ -65,16 +57,11 @@ public class ArchiveConflictsEmitter : ILoadoutDiagnosticEmitter
     {
         await Task.Yield();
 
-        var archives = new List<ModArchive>();
-        foreach (var node in await GetArchivesInLoadOrder(loadout, syncTree, cancellationToken))
-        {
-            var archive = await ReadArchive(node.Hash, cancellationToken);
-            if (archive is null) continue;
-
-            archives.Add(new ModArchive(LoadoutItem.Load(loadout.Db, node.EntityId).ParentId, node.Hash, archive));
-        }
-
-        var conflicts = await GetConflicts(archives, cancellationToken);
+        var archives = await GetArchivesInLoadOrder(loadout, syncTree, cancellationToken);
+        var conflicts = await _conflictFinder.FindConflicts(
+            archives.Select(file => new ResourceConflictFinder.ModArchive(LoadoutItem.Load(loadout.Db, file.EntityId).ParentId, file.Hash)),
+            cancellationToken
+        );
         if (conflicts.Length == 0) yield break;
 
         yield return Diagnostics.CreateArchiveConflicts(
@@ -144,77 +131,5 @@ public class ArchiveConflictsEmitter : ILoadoutDiagnosticEmitter
         var order = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         foreach (var name in names) order.TryAdd(name, order.Count);
         return order;
-    }
-
-    private async Task<ResourceArchive?> ReadArchive(Hash hash, CancellationToken cancellationToken)
-    {
-        if (_archives.TryGetValue(hash, out var archive)) return archive;
-        if (!await _fileStore.HaveFile(hash)) return null;
-
-        try
-        {
-            await using var stream = await _fileStore.GetFileStream(hash, cancellationToken);
-            archive = await ResourceArchive.ReadAsync(stream, cancellationToken);
-        }
-        catch (InvalidDataException e)
-        {
-            _logger.LogWarning(e, "Can't check the conflicts of the archive with the hash {Hash}", hash);
-        }
-
-        _archives[hash] = archive;
-        return archive;
-    }
-
-    /// <summary>
-    /// The pairs of mods in conflict, the ones with the most resources first.
-    /// </summary>
-    private async Task<(EntityId Winner, EntityId Loser, long NumResources)[]> GetConflicts(List<ModArchive> archives, CancellationToken cancellationToken)
-    {
-        // The game uses the resource of the first archive that has it
-        var winners = new Dictionary<ulong, ModArchive>();
-        var shared = new List<(ModArchive Winner, ModArchive Loser, ulong Resource)>();
-        foreach (var archive in archives)
-        {
-            foreach (var resource in archive.Content.Resources)
-            {
-                if (winners.TryAdd(resource, archive)) continue;
-
-                var winner = winners[resource];
-                if (winner.Mod != archive.Mod && winner.Hash != archive.Hash) shared.Add((winner, archive, resource));
-            }
-        }
-
-        // Many mods come with the same resources, like the ones of a common base: they aren't in conflict. Their sizes
-        // are already known, and only the resources with the same ones have to be read.
-        var sameSizes = shared.Where(row => row.Winner.Content.HasSameSizes(row.Loser.Content, row.Resource)).ToHashSet();
-        var toRead = sameSizes
-            .SelectMany(row => new[] { (Archive: row.Winner, row.Resource), (Archive: row.Loser, row.Resource) })
-            .GroupBy(row => row.Archive, row => row.Resource);
-
-        var damaged = new HashSet<Hash>();
-        foreach (var group in toRead)
-        {
-            var hash = group.Key.Hash;
-            try
-            {
-                await group.Key.Content.ReadFingerprints(group.Distinct(), () => _fileStore.GetFileStream(hash, cancellationToken), cancellationToken);
-            }
-            catch (InvalidDataException e)
-            {
-                _logger.LogWarning(e, "Can't check the conflicts of the archive with the hash {Hash}", hash);
-                _archives[hash] = null;
-                damaged.Add(hash);
-            }
-        }
-
-        return shared
-            .Where(row => !damaged.Contains(row.Winner.Hash) && !damaged.Contains(row.Loser.Hash))
-            .Where(row => !sameSizes.Contains(row) || !row.Winner.Content.HasSameFingerprint(row.Loser.Content, row.Resource))
-            .GroupBy(row => (Winner: row.Winner.Mod, Loser: row.Loser.Mod))
-            .Select(group => (group.Key.Winner, group.Key.Loser, NumResources: (long)group.Select(row => row.Resource).Distinct().Count()))
-            .OrderByDescending(conflict => conflict.NumResources)
-            .ThenBy(conflict => conflict.Winner)
-            .ThenBy(conflict => conflict.Loser)
-            .ToArray();
     }
 }

@@ -1,37 +1,27 @@
 using System.Buffers.Binary;
-using System.Collections.Frozen;
 using System.Text;
 using DynamicData.Kernel;
 using FluentAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using NexusMods.Abstractions.Diagnostics;
 using NexusMods.Abstractions.Loadouts;
-using NexusMods.App.UI.DiagnosticSystem;
 using NexusMods.Games.RedEngine.Cyberpunk2077;
 using NexusMods.Games.RedEngine.Cyberpunk2077.Archives;
 using NexusMods.Games.RedEngine.Cyberpunk2077.Emitters;
 using NexusMods.Games.RedEngine.Cyberpunk2077.SortOrder;
-using NexusMods.Games.TestFramework;
-using NexusMods.Hashing.xxHash3;
-using NexusMods.MnemonicDB.Abstractions;
-using NexusMods.MnemonicDB.Abstractions.ElementComparers;
-using NexusMods.Paths;
-using NexusMods.Sdk.FileStore;
-using NexusMods.Sdk.Games;
-using NexusMods.Sdk.IO;
 using NexusMods.Sdk.Loadouts;
+using NexusMods.StandardGameLocators.TestHelpers;
 using Xunit.Abstractions;
 
 namespace NexusMods.Games.RedEngine.Tests;
 
-public class ArchiveConflictsEmitterTests(ITestOutputHelper helper) : ACyberpunkIsolatedGameTest<ArchiveConflictsEmitterTests>(helper)
+public class ArchiveConflictsEmitterTests(ITestOutputHelper helper) : AModConflictsTest<ArchiveConflictsEmitterTests, Cyberpunk2077Game, ArchiveConflictsEmitter>(helper)
 {
     private const string Mesh = @"base\test\a.mesh";
     private const string Texture = @"base\test\a.xbm";
 
-    protected override IServiceCollection AddServices(IServiceCollection services) => base.AddServices(services).AddDiagnosticWriter();
-
-    private ArchiveConflictsEmitter Emitter => Game.DiagnosticEmitters.OfType<ArchiveConflictsEmitter>().Single();
+    protected override IServiceCollection AddServices(IServiceCollection services)
+        => base.AddServices(services).AddUniversalGameLocator<Cyberpunk2077Game>(new Version("1.61"));
 
     [Fact]
     public async Task ArchivesOfWolvenKit_AreComparedByContent()
@@ -53,7 +43,7 @@ public class ArchiveConflictsEmitterTests(ITestOutputHelper helper) : ACyberpunk
     [Fact]
     public async Task ArchiveOfWolvenKit_HasItsResources()
     {
-        var archive = await ResourceArchive.ReadAsync(new MemoryStream(await ReadResource("moda.archive")), CancellationToken.None);
+        var archive = await RedArchiveReader.ReadAsync(new MemoryStream(await ReadResource("moda.archive")), CancellationToken.None);
 
         archive.Resources.Should().BeEquivalentTo([
             HashPath(@"base\test\same.mesh"),
@@ -173,11 +163,7 @@ public class ArchiveConflictsEmitterTests(ITestOutputHelper helper) : ACyberpunk
         await AddMod(loadout, "Mod A", ("archive/pc/mod/a.archive", CreateArchive((Mesh, "A"))));
         var modB = await AddMod(loadout, "Mod B", ("archive/pc/mod/b.archive", CreateArchive((Mesh, "B"))));
 
-        using (var tx = Connection.BeginTransaction())
-        {
-            tx.Add(modB, LoadoutItem.Disabled, Null.Instance);
-            await tx.Commit();
-        }
+        await Disable(modB);
 
         (await Diagnose(loadout)).Should().BeEmpty();
     }
@@ -216,24 +202,7 @@ public class ArchiveConflictsEmitterTests(ITestOutputHelper helper) : ACyberpunk
     {
         var loadout = await CreateLoadout();
         await AddMod(loadout, "Mod B", ("archive/pc/mod/b.archive", CreateArchive((Mesh, "B"))));
-
-        LoadoutItemGroupId overrides;
-        using (var tx = Connection.BeginTransaction())
-        {
-            var group = new LoadoutOverridesGroup.New(tx, out var id)
-            {
-                OverridesForId = loadout,
-                LoadoutItemGroup = new LoadoutItemGroup.New(tx, id)
-                {
-                    IsGroup = true,
-                    LoadoutItem = new LoadoutItem.New(tx, id) { Name = "Overrides", LoadoutId = loadout },
-                },
-            };
-            var result = await tx.Commit();
-            overrides = LoadoutItemGroupId.From(result.Remap(group).Id);
-        }
-
-        await AddFiles(loadout, overrides, ("archive/pc/mod/a.archive", CreateArchive((Mesh, "A"))));
+        await AddExternalChanges(loadout, ("archive/pc/mod/a.archive", CreateArchive((Mesh, "A"))));
 
         (await GetConflicts(loadout)).Should().Equal("- **External Changes** replaces 1 resource of **Mod B**");
     }
@@ -257,7 +226,7 @@ public class ArchiveConflictsEmitterTests(ITestOutputHelper helper) : ACyberpunk
     [MemberData(nameof(DamagedArchives))]
     public async Task DamagedArchive_ThrowsInvalidData(string reason, byte[] content)
     {
-        var act = () => ResourceArchive.ReadAsync(new MemoryStream(content), CancellationToken.None);
+        var act = () => RedArchiveReader.ReadAsync(new MemoryStream(content), CancellationToken.None);
         await act.Should().ThrowAsync<InvalidDataException>(because: reason);
     }
 
@@ -271,62 +240,10 @@ public class ArchiveConflictsEmitterTests(ITestOutputHelper helper) : ACyberpunk
     private static Task<byte[]> ReadResource(string name)
         => File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory, "Resources", "Archives", name));
 
-    private async Task<Diagnostic[]> Diagnose(Loadout.ReadOnly loadout)
-    {
-        loadout = Loadout.Load(Connection.Db, loadout.Id);
-        var syncTree = (await Synchronizer.BuildSyncTree(loadout)).ToFrozenDictionary();
-        return await Emitter.Diagnose(loadout, syncTree, CancellationToken.None).ToArrayAsync();
-    }
-
     private async Task<string[]> GetConflicts(Loadout.ReadOnly loadout)
     {
         var diagnostic = (await Diagnose(loadout)).Should().ContainSingle().Which;
         return diagnostic.Should().BeOfType<Diagnostic<Diagnostics.ArchiveConflictsMessageData>>().Which.MessageData.Conflicts.Split('\n');
-    }
-
-    private async Task<LoadoutItemGroupId> AddMod(Loadout.ReadOnly loadout, string name, params (string Path, byte[] Content)[] files)
-    {
-        LoadoutItemGroupId mod;
-        using (var tx = Connection.BeginTransaction())
-        {
-            var group = AddEmptyGroup(tx, loadout, name);
-            var result = await tx.Commit();
-            mod = LoadoutItemGroupId.From(result[group.Value]);
-        }
-
-        await AddFiles(loadout, mod, files);
-        return mod;
-    }
-
-    private async Task AddFiles(Loadout.ReadOnly loadout, LoadoutItemGroupId mod, params (string Path, byte[] Content)[] files)
-    {
-        await FileStore.BackupFiles(files.Select(file => new ArchivedFileEntry(
-            new MemoryStreamFactory(file.Path, new MemoryStream(file.Content)),
-            file.Content.xxHash3(),
-            Size.FromLong(file.Content.Length)
-        )));
-
-        using var tx = Connection.BeginTransaction();
-        foreach (var (path, content) in files)
-        {
-            _ = new LoadoutFile.New(tx, out var id)
-            {
-                Hash = content.xxHash3(),
-                Size = Size.FromLong(content.Length),
-                LoadoutItemWithTargetPath = new LoadoutItemWithTargetPath.New(tx, id)
-                {
-                    TargetPath = new GamePath(LocationId.Game, path).ToGamePathParentTuple(loadout),
-                    LoadoutItem = new LoadoutItem.New(tx, id)
-                    {
-                        LoadoutId = loadout,
-                        Name = path,
-                        ParentId = mod,
-                    },
-                },
-            };
-        }
-
-        await tx.Commit();
     }
 
     /// <summary>

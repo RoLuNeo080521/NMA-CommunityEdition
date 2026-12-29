@@ -28,7 +28,7 @@ public class FileConflictsEmitter : ILoadoutDiagnosticEmitter
     /// <summary>
     /// The pairs of mods in conflict, the ones with the most files first.
     /// </summary>
-    private static (EntityId Winner, EntityId Loser, long NumFiles)[] GetConflicts(Loadout.ReadOnly loadout)
+    private static ModConflict[] GetConflicts(Loadout.ReadOnly loadout)
     {
         var db = loadout.Db;
         return db.Connection.Query<(EntityId Winner, EntityId Loser, long NumFiles)>(
@@ -38,6 +38,6 @@ public class FileConflictsEmitter : ILoadoutDiagnosticEmitter
              WHERE Loadout = {loadout.LoadoutId}
              ORDER BY NumFiles DESC, Winner, Loser
              """
-        ).ToArray();
+        ).Select(row => new ModConflict(row.Winner, row.Loser, row.NumFiles)).ToArray();
     }
 }

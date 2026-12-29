@@ -10,6 +10,7 @@ using NexusMods.Games.FileHashes.Emitters;
 using NexusMods.Games.FOMOD;
 using NexusMods.Games.Generic.Emitters;
 using NexusMods.Games.RedEngine.ModInstallers;
+using NexusMods.Games.RedEngine.Witcher3.Emitters;
 using NexusMods.Paths;
 using NexusMods.Sdk.Games;
 using NexusMods.Sdk.IO;
@@ -58,6 +59,7 @@ public class Witcher3Game : IGame, IGameData<Witcher3Game>
             new UndeployableLoadoutDueToMissingGameFiles(provider),
             new MissingNexusRequirementsEmitter(provider),
             new FileConflictsEmitter(),
+            new ModFolderConflictsEmitter(provider),
         ];
 
         LibraryItemInstallers =
