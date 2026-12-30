@@ -662,10 +662,18 @@ internal partial class LoadoutManager : ILoadoutManager
         return ResolveFileConflicts(winnerIds: winnerIds, loserId: loser.LoadoutItemGroupPriorityId);
     }
 
-    public async ValueTask SetFileConflictOrder(LoadoutId loadoutId, LoadoutItemGroupPriorityId[] order)
+    public async ValueTask SetFileConflictOrder(
+        LoadoutId loadoutId,
+        LoadoutItemGroupPriorityId[] order,
+        IEnumerable<(LoadoutItemWithTargetPathId File, GamePath NewPath)> newPaths)
     {
         using var tx = _connection.BeginTransaction();
         tx.Add(new SetPrioritiesTxFunc(loadoutId, order));
+        foreach (var (file, newPath) in newPaths)
+        {
+            tx.Add(file, LoadoutItemWithTargetPath.TargetPath, newPath.ToGamePathParentTuple(loadoutId));
+        }
+
         await tx.Commit();
     }
 

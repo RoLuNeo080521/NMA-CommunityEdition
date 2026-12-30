@@ -27,58 +27,79 @@ internal sealed class ResourceConflictFinder(
     /// <param name="IsMerge">Whether it was made from the archives of the other mods, to resolve their conflicts.</param>
     public readonly record struct ModArchive(EntityId Mod, Hash Hash, bool IsMerge = false);
 
-    private readonly record struct ReadArchive(ModArchive File, ResourceArchive Content);
-
     /// <summary>
     /// Returns the pairs of mods in conflict, the ones with the most resources first.
     /// </summary>
     /// <param name="files">The archives in the order of priority: the game uses the resource of the first one that has it.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
     public async Task<ModConflict[]> FindConflicts(IEnumerable<ModArchive> files, CancellationToken cancellationToken)
+        => (await FindSharedResources(files.ToArray(), cancellationToken)).GetConflicts();
+
+    /// <summary>
+    /// Finds the resources that several mods have.
+    /// </summary>
+    /// <param name="files">The archives in the order of priority: the game uses the resource of the first one that has it.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    public async Task<SharedResources> FindSharedResources(ModArchive[] files, CancellationToken cancellationToken)
     {
-        var winners = new Dictionary<ulong, ReadArchive>();
-        var shared = new List<(ReadArchive Winner, ReadArchive Loser, ulong Resource)>();
-        foreach (var file in files)
+        var archives = new ResourceArchive?[files.Length];
+        var holders = new Dictionary<ulong, List<int>>();
+        for (var i = 0; i < files.Length; i++)
         {
-            var content = await Read(file.Hash, cancellationToken);
-            if (content is null) continue;
-
-            var archive = new ReadArchive(file, content);
-            foreach (var resource in content.Resources)
+            archives[i] = await Read(files[i].Hash, cancellationToken);
+            foreach (var resource in archives[i]?.Resources ?? [])
             {
-                if (winners.TryAdd(resource, archive)) continue;
-
-                var winner = winners[resource];
-                if (winner.File.Mod != file.Mod && winner.File.Hash != file.Hash && !winner.File.IsMerge) shared.Add((winner, archive, resource));
+                if (holders.TryGetValue(resource, out var others)) others.Add(i);
+                else holders[resource] = [i];
             }
         }
 
+        var shared = holders.Where(row => row.Value.Count > 1 && row.Value.Any(i => files[i].Mod != files[row.Value[0]].Mod)).ToArray();
+
         // Many mods come with the same resources, like the ones of a common base: they aren't in conflict. Their sizes
         // are already known, and only the resources with the same ones have to be read.
-        var sameSizes = shared.Where(row => row.Winner.Content.HasSameSizes(row.Loser.Content, row.Resource)).ToHashSet();
-        var toRead = sameSizes
-            .SelectMany(row => new[] { (Archive: row.Winner, row.Resource), (Archive: row.Loser, row.Resource) })
-            .GroupBy(row => row.Archive, row => row.Resource);
+        var toRead = shared
+            .SelectMany(row => row.Value
+                .Where(i => row.Value.Any(other => files[other].Hash != files[i].Hash && archives[i]!.HasSameSizes(archives[other]!, row.Key)))
+                .Select(i => (files[i].Hash, Archive: archives[i]!, Resource: row.Key))
+            )
+            .GroupBy(row => (row.Hash, row.Archive), row => row.Resource);
 
         var damaged = new HashSet<Hash>();
         foreach (var group in toRead)
         {
-            var hash = group.Key.File.Hash;
             try
             {
-                await group.Key.Content.ReadFingerprints(group.Distinct(), () => fileStore.GetFileStream(hash, cancellationToken), cancellationToken);
+                await group.Key.Archive.ReadFingerprints(group.Distinct(), () => fileStore.GetFileStream(group.Key.Hash, cancellationToken), cancellationToken);
             }
             catch (InvalidDataException e)
             {
-                SetDamaged(hash, e);
-                damaged.Add(hash);
+                SetDamaged(group.Key.Hash, e);
+                damaged.Add(group.Key.Hash);
             }
         }
 
-        return ConflictList.GroupByMods(shared
-            .Where(row => !damaged.Contains(row.Winner.File.Hash) && !damaged.Contains(row.Loser.File.Hash))
-            .Where(row => !sameSizes.Contains(row) || !row.Winner.Content.HasSameFingerprint(row.Loser.Content, row.Resource))
-            .Select(row => (row.Winner.File.Mod, row.Loser.File.Mod, row.Resource))
+        return new SharedResources(files, shared
+            .Select(row => GetVersions(row.Key, row.Value.Where(i => !damaged.Contains(files[i].Hash))))
+            .Where(row => row.Length > 1)
         );
+
+        SharedResources.Holder[] GetVersions(ulong resource, IEnumerable<int> holdersOfResource)
+        {
+            var versions = new List<int>();
+            return holdersOfResource.Select(i =>
+            {
+                var version = versions.FindIndex(other => files[other].Hash == files[i].Hash
+                    || (archives[i]!.HasSameSizes(archives[other]!, resource) && archives[i]!.HasSameFingerprint(archives[other]!, resource)));
+                if (version == -1)
+                {
+                    version = versions.Count;
+                    versions.Add(i);
+                }
+
+                return new SharedResources.Holder(i, version);
+            }).ToArray();
+        }
     }
 
     private async Task<ResourceArchive?> Read(Hash hash, CancellationToken cancellationToken)

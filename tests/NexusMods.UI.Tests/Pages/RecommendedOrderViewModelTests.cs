@@ -3,6 +3,7 @@ using NexusMods.Abstractions.Loadouts;
 using NexusMods.Abstractions.Loadouts.Synchronizers.Conflicts;
 using NexusMods.App.UI.Pages.Sorting;
 using NexusMods.MnemonicDB.Abstractions;
+using NexusMods.Sdk.Games;
 using NexusMods.Sdk.Loadouts;
 
 namespace NexusMods.UI.Tests.Pages;
@@ -66,6 +67,43 @@ public class RecommendedOrderViewModelTests(IServiceProvider provider) : AUiTest
 
         viewModel.Sections.Should().BeEmpty();
         viewModel.Notes.Should().Equal(new RecommendedOrderNote("Mod A", "Loses to Mod B (1 file). Because of A and B. Rename a file."));
+    }
+
+    [Fact]
+    public void ConflictsWithoutARecommendation_AreUpToThePlayer()
+    {
+        var viewModel = GetViewModel("ABC", [Conflict('B', 'A', 2) with { FileOrder = new FakeFileOrder() }, Conflict('C', 'B', 1)], [Rule('B', 'C', ModOrderReason.Requirement)]);
+
+        viewModel.Sections.Select(section => section.Title).Should().Equal("Mods made for other ones", "Conflicts without a recommendation");
+        var item = viewModel.Sections[1].Items.Should().ContainSingle().Which;
+        item.Name.Should().Be("Mod A");
+        item.Changes.Should().Equal("Can win over Mod B (2 files).");
+
+        viewModel.AcceptedSuggestions.Select(suggestion => suggestion.WinnerName).Should().Equal("Mod B");
+        viewModel.HasRecommendations.Should().BeTrue();
+        viewModel.ToggleAllText.Value.Should().Be("Untick all", "there's no reason to tick the other one");
+        viewModel.Consequences.Value.Should().Be("All the other conflicts keep their winner.");
+    }
+
+    [Fact]
+    public void Renames_AreAnnounced()
+    {
+        var viewModel = GetViewModel("AB", [Conflict('B', 'A', 2) with { FileOrder = new FakeFileOrder() }], [Rule('A', 'B', ModOrderReason.Requirement)]);
+
+        viewModel.Consequences.Value.Split('\n').Should().Equal(
+            "All the other conflicts keep their winner.",
+            "Some of your choices contradict each other: Mod A won't win over Mod B.",
+            "The app will rename files to change their order: a.archive becomes b-a.archive. If you update or reinstall a mod, its files get their original names back."
+        );
+    }
+
+    private class FakeFileOrder : IModFileOrder
+    {
+        public ModFileOrderPreview GetPreview(IReadOnlyCollection<(LoadoutItemGroupId Winner, LoadoutItemGroupId Loser)> changes) => new(
+            Renames: [new ModFileRename(Id('A'), default(LoadoutItemWithTargetPathId), new GamePath(LocationId.Game, "a.archive"), new GamePath(LocationId.Game, "b-a.archive"))],
+            OtherChanges: [],
+            Impossible: changes.ToArray()
+        );
     }
 
     private static LoadoutItemGroupId Id(char mod) => LoadoutItemGroupId.From(EntityId.From(mod));

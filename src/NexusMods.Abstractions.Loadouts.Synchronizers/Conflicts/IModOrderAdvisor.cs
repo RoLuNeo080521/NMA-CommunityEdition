@@ -17,9 +17,7 @@ public interface IModOrderAdvisor
     /// <summary>
     /// Changes the order of the mods. <see cref="Undo"/> can restore the current one until the app is closed.
     /// </summary>
-    /// <param name="loadoutId">The loadout.</param>
-    /// <param name="order">The new order, see <see cref="ModOrderPreview.Order"/>.</param>
-    Task Apply(LoadoutId loadoutId, LoadoutItemGroupPriorityId[] order);
+    Task Apply(LoadoutId loadoutId, ModOrderPreview preview);
 
     /// <summary>
     /// Whether <see cref="Undo"/> has an order to restore.
@@ -53,7 +51,7 @@ public record ModOrderSuggestion(LoadoutItemGroupId Winner, string WinnerName, M
 public record ModOrderChange(LoadoutItemGroupId Loser, string LoserName, string Explanation, string Conflicts);
 
 /// <summary>
-/// A conflict that the wrong mod wins, but that doesn't depend on the priority of the mods.
+/// A conflict that the wrong mod wins, but that the app can't change.
 /// </summary>
 /// <param name="WinnerName">The mod that should win.</param>
 /// <param name="LoserName">The mod that wins now.</param>
@@ -71,5 +69,11 @@ public record ModOrderNote(string WinnerName, string LoserName, string Explanati
 /// The conflicts that get another winner although no accepted suggestion asks for it, because there's no order without
 /// them.
 /// </param>
+/// <param name="Renames">The files to rename, for the conflicts that depend on their names.</param>
+/// <param name="Impossible">The accepted suggestions that contradict the other ones.</param>
 [PublicAPI]
-public record ModOrderPreview(LoadoutItemGroupPriorityId[] Order, IReadOnlyList<(string NewWinnerName, string NewLoserName)> OtherChanges);
+public record ModOrderPreview(
+    LoadoutItemGroupPriorityId[] Order,
+    IReadOnlyList<(string NewWinnerName, string NewLoserName)> OtherChanges,
+    IReadOnlyList<ModFileRename> Renames,
+    IReadOnlyList<(string WinnerName, string LoserName)> Impossible);
