@@ -58,7 +58,8 @@ public class ArchiveConflictsEmitter : ILoadoutDiagnosticEmitter
     {
         await Task.Yield();
 
-        var conflicts = await FindConflicts(loadout, syncTree, cancellationToken);
+        var archives = await GetArchivesInLoadOrder(loadout, syncTree, cancellationToken);
+        var conflicts = (await FindSharedResources(archives, cancellationToken)).GetConflicts();
         if (conflicts.Length == 0) yield break;
 
         yield return Diagnostics.CreateArchiveConflicts(
@@ -68,29 +69,27 @@ public class ArchiveConflictsEmitter : ILoadoutDiagnosticEmitter
     }
 
     /// <summary>
-    /// Finds the mods in conflict, the ones with the most resources first.
+    /// An archive of a mod.
     /// </summary>
-    internal async Task<ModConflict[]> FindConflicts(Loadout.ReadOnly loadout, IReadOnlyDictionary<GamePath, SyncNode> syncTree, CancellationToken cancellationToken)
-    {
-        var archives = await GetArchivesInLoadOrder(loadout, syncTree, cancellationToken);
-        return await _conflictFinder.FindConflicts(
-            archives.Select(file => new ResourceConflictFinder.ModArchive(LoadoutItem.Load(loadout.Db, file.EntityId).ParentId, file.Hash)),
-            cancellationToken
-        );
-    }
+    /// <param name="IsRedMod">Whether it's in a REDmod. The order of the others depends on their names.</param>
+    internal readonly record struct ArchiveFile(GamePath Path, SyncNodePart File, EntityId Mod, bool IsRedMod);
 
     /// <summary>
-    /// The mods with archives that the game loads in the order of their names, unlike the ones of the REDmods.
+    /// Whether the game loads the archive in the order of its name. The ones in REDmods have another order.
     /// </summary>
-    internal static HashSet<EntityId> GetModsWithNamedArchives(Loadout.ReadOnly loadout, IReadOnlyDictionary<GamePath, SyncNode> syncTree)
-    {
-        return syncTree
-            .Where(pair => pair.Key.Parent == ArchiveFolder
-                           && pair.Key.Extension == ArchiveExtension
-                           && pair.Value is { HaveLoadout: true, SourceItemType: LoadoutSourceItemType.Loadout })
-            .Select(pair => LoadoutItem.Load(loadout.Db, pair.Value.Loadout.EntityId).ParentId.Value)
-            .ToHashSet();
-    }
+    internal static bool IsNamedArchive(GamePath path) => path.Parent == ArchiveFolder && path.Extension == ArchiveExtension;
+
+    /// <summary>
+    /// Finds the resources that several mods have.
+    /// </summary>
+    internal Task<SharedResources> FindSharedResources(IEnumerable<ArchiveFile> archives, CancellationToken cancellationToken)
+        => _conflictFinder.FindSharedResources(archives.Select(archive => new ResourceConflictFinder.ModArchive(archive.Mod, archive.File.Hash)).ToArray(), cancellationToken);
+
+    /// <summary>
+    /// Whether a modlist.txt sets the order of the archives, instead of their names.
+    /// </summary>
+    internal async Task<bool> HasArchiveOrder(IReadOnlyDictionary<GamePath, SyncNode> syncTree, CancellationToken cancellationToken)
+        => (await GetArchiveOrder(syncTree, cancellationToken)).Count > 0;
 
     /// <summary>
     /// The archives the game loads, in its order.
@@ -100,7 +99,7 @@ public class ArchiveConflictsEmitter : ILoadoutDiagnosticEmitter
     /// the archives of archive/pc/mod in the ASCII order of their names, then the REDmods. A modlist.txt changes the
     /// order of the archives: the listed ones load first, in the order of the list.
     /// </remarks>
-    private async Task<IEnumerable<SyncNodePart>> GetArchivesInLoadOrder(
+    internal async Task<ArchiveFile[]> GetArchivesInLoadOrder(
         Loadout.ReadOnly loadout,
         IReadOnlyDictionary<GamePath, SyncNode> syncTree,
         CancellationToken cancellationToken)
@@ -112,7 +111,7 @@ public class ArchiveConflictsEmitter : ILoadoutDiagnosticEmitter
             .ToArray();
 
         // The game doesn't look in the folders of archive/pc/mod
-        var archives = files.Where(pair => pair.Key.Parent == ArchiveFolder).ToArray();
+        var archives = files.Where(pair => IsNamedArchive(pair.Key)).ToArray();
         var archiveOrder = await GetArchiveOrder(syncTree, cancellationToken);
 
         // mods/<REDmod>/archives/<archive>
@@ -130,13 +129,17 @@ public class ArchiveConflictsEmitter : ILoadoutDiagnosticEmitter
         return archives
             .OrderBy(pair => archiveOrder.GetValueOrDefault(pair.Key.FileName.ToString(), int.MaxValue))
             .ThenBy(pair => pair.Key.FileName.ToString(), StringComparer.Ordinal)
-            .Select(pair => pair.Value.Loadout)
+            .Select(pair => ToArchive(pair.Key, pair.Value, isRedMod: false))
             .Concat(redModArchives
                 .Where(file => redModOrder.ContainsKey(file.Parts[1].ToString()))
                 .OrderBy(file => redModOrder[file.Parts[1].ToString()])
                 .ThenBy(file => file.Key.Path.ToString(), StringComparer.Ordinal)
-                .Select(file => file.Value.Loadout)
-            );
+                .Select(file => ToArchive(file.Key, file.Value, isRedMod: true))
+            )
+            .ToArray();
+
+        ArchiveFile ToArchive(GamePath path, SyncNode node, bool isRedMod)
+            => new(path, node.Loadout, LoadoutItem.Load(loadout.Db, node.Loadout.EntityId).ParentId.Value, isRedMod);
     }
 
     private async Task<Dictionary<string, int>> GetArchiveOrder(IReadOnlyDictionary<GamePath, SyncNode> syncTree, CancellationToken cancellationToken)

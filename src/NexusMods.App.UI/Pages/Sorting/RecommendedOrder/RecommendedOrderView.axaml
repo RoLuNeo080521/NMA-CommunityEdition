@@ -37,10 +37,11 @@
             <Grid x:Name="IntroductionGrid" ColumnDefinitions="*, Auto">
                 <StackPanel Grid.Column="0" Spacing="4">
                     <TextBlock Classes="Description"
-                               Text="These mods should win some of the conflicts that they lose now. Untick the ones you want to leave as they are." />
-                    <TextBlock Classes="Description" Text="{CompiledBinding Consequences.Value}" />
+                               Text="Tick the mods that should win some of the conflicts that they lose now. The other ones stay as they are." />
+                    <TextBlock x:Name="ConsequencesText" Classes="Description" Text="{CompiledBinding Consequences.Value}" />
                 </StackPanel>
-                <controls:StandardButton Grid.Column="1"
+                <controls:StandardButton x:Name="ToggleAllButton"
+                                         Grid.Column="1"
                                          Margin="16 0 0 0"
                                          MinWidth="80"
                                          VerticalAlignment="Top"

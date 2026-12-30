@@ -335,9 +335,9 @@ This is often intended, as with a patch for another mod, and then there is nothi
 ### How to Resolve
 If you don't need one of the two mods, disable it. If you want both, look on their pages for a patch or for an optional file that makes them work together.
 
-When both mods are REDmods, you can also choose which one wins: the first one in the **REDmod Load Order**, in the **Rules** tab of your installed mods. The app can't change the order of the other archives: it depends on the names of the files, which are up to the authors of the mods.
+When both mods are REDmods, you can also choose which one wins: the first one in the **REDmod Load Order**, in the **Rules** tab of your installed mods.
 
-To see whether the wrong mod wins, like the one that a patch was made for, use the **Recommended Order** button in **File Conflicts**, in the same tab.
+For the other archives, use the **Recommended Order** button in **File Conflicts**, in the same tab. It tells when the wrong mod wins, like the one that a patch was made for, and lets you choose the winner of the other conflicts. The app then renames the archives, as the game loads them in the order of their names. It never renames an archive that a script of another mod looks for.
 
 ### Technical Details
 The game loads the archives of `archive/pc/mod` first, in the ASCII order of their names: `!` and digits come before capital letters, and capital letters before small ones. If this folder has a `modlist.txt` file, the archives in this list load before the others, in the order of the list. The REDmods come last, in their load order.

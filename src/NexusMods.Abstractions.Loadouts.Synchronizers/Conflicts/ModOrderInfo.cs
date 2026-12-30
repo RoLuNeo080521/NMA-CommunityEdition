@@ -38,9 +38,40 @@ public record ModOrderInfo(IReadOnlyCollection<ModOrderConflict> Conflicts, IRea
 /// <param name="Loser">The mod whose version is ignored.</param>
 /// <param name="Count">The number of things in conflict, or zero when only the order matters.</param>
 /// <param name="Unit">What they are, like a file.</param>
-/// <param name="ManualFix">How to change the winner when it doesn't depend on the priority of the mods. Null when it does.</param>
+/// <param name="ManualFix">What the player can do when the app can't change the winner. Null when it can.</param>
+/// <param name="FileOrder">Changes the winner when it depends on the names of the files, instead of the priority of the mods.</param>
 [PublicAPI]
-public record ModOrderConflict(LoadoutItemGroupId Winner, LoadoutItemGroupId Loser, long Count, string Unit, string? ManualFix = null);
+public record ModOrderConflict(LoadoutItemGroupId Winner, LoadoutItemGroupId Loser, long Count, string Unit, string? ManualFix = null, IModFileOrder? FileOrder = null);
+
+/// <summary>
+/// An order that depends on the names of some files of the mods.
+/// </summary>
+[PublicAPI]
+public interface IModFileOrder
+{
+    /// <summary>
+    /// Finds the files to rename so that mods win conflicts that they lose now. It doesn't rename them.
+    /// </summary>
+    ModFileOrderPreview GetPreview(IReadOnlyCollection<(LoadoutItemGroupId Winner, LoadoutItemGroupId Loser)> changes);
+}
+
+/// <summary>
+/// What it takes for mods to win conflicts that depend on the names of their files.
+/// </summary>
+/// <param name="Renames">The files to rename.</param>
+/// <param name="OtherChanges">The other conflicts that get another winner.</param>
+/// <param name="Impossible">The changes that can't be made with the other ones.</param>
+[PublicAPI]
+public record ModFileOrderPreview(
+    IReadOnlyList<ModFileRename> Renames,
+    IReadOnlyList<(LoadoutItemGroupId Winner, LoadoutItemGroupId Loser)> OtherChanges,
+    IReadOnlyList<(LoadoutItemGroupId Winner, LoadoutItemGroupId Loser)> Impossible);
+
+/// <summary>
+/// A file of a mod to rename.
+/// </summary>
+[PublicAPI]
+public record ModFileRename(LoadoutItemGroupId Mod, LoadoutItemWithTargetPathId File, GamePath CurrentPath, GamePath NewPath);
 
 /// <summary>
 /// A mod that should win over another one.
@@ -98,4 +129,9 @@ public enum ModOrderReason
     /// The other mod replaces everything in this one. The player may as well not need the mod anymore.
     /// </summary>
     Hidden,
+
+    /// <summary>
+    /// There is no reason: the mod can win if the player wants it to.
+    /// </summary>
+    PlayerChoice,
 }

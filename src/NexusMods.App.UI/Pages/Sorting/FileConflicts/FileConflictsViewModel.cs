@@ -169,7 +169,7 @@ public class FileConflictsViewModel : AViewModel<IFileConflictsViewModel>, IFile
         var acceptedSuggestions = viewModel.AcceptedSuggestions;
         if (acceptedSuggestions.Count == 0) return;
 
-        await _modOrderAdvisor.Apply(loadoutId, advice.GetPreview(acceptedSuggestions).Order);
+        await _modOrderAdvisor.Apply(loadoutId, advice.GetPreview(acceptedSuggestions));
         _canUndoRecommendedOrder.Value = _modOrderAdvisor.CanUndo(loadoutId);
     }
 

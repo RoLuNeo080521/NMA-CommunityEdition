@@ -29,7 +29,13 @@ public sealed class ModOrderAdvice
     private readonly ILookup<(LoadoutItemGroupId Winner, LoadoutItemGroupId Loser), ModOrderConflict> _conflicts;
 
     /// <summary>
-    /// The rules about these conflicts, without the ones that contradict a more reliable one.
+    /// The conflicts that depend on the names of the files, by winner and loser.
+    /// </summary>
+    private readonly ILookup<(LoadoutItemGroupId Winner, LoadoutItemGroupId Loser), ModOrderConflict> _fileConflicts;
+
+    /// <summary>
+    /// The rules about the conflicts that depend on the order of the mods, without the ones that contradict a more
+    /// reliable one.
     /// </summary>
     private readonly ModOrderRule[] _rules;
 
@@ -42,6 +48,11 @@ public sealed class ModOrderAdvice
     /// The conflicts that only the player can change.
     /// </summary>
     public IReadOnlyList<ModOrderNote> Notes { get; }
+
+    /// <summary>
+    /// Whether some of the suggestions rename files.
+    /// </summary>
+    public bool CanRenameFiles => _fileConflicts.Count > 0;
 
     /// <summary>
     /// What couldn't be checked, in full sentences.
@@ -60,22 +71,28 @@ public sealed class ModOrderAdvice
             .SelectMany(info => info.Conflicts)
             .Where(conflict => _positions.ContainsKey(conflict.Winner) && _positions.ContainsKey(conflict.Loser))
             .ToArray();
-        _conflicts = conflicts.Where(conflict => conflict.ManualFix is null).ToLookup(conflict => (conflict.Winner, conflict.Loser));
+        _conflicts = conflicts.Where(conflict => conflict is { ManualFix: null, FileOrder: null }).ToLookup(conflict => (conflict.Winner, conflict.Loser));
+        _fileConflicts = conflicts.Where(conflict => conflict is { ManualFix: null, FileOrder: not null }).ToLookup(conflict => (conflict.Winner, conflict.Loser));
 
         var rules = GetReliableRules(infos.SelectMany(info => info.Rules));
         _rules = GetConsistentRules(rules);
 
-        Suggestions = _rules
-            .Where(IsBroken)
-            .GroupBy(rule => (rule.Winner, rule.Reason))
+        var brokenRules = _rules.Where(IsBroken).ToHashSet();
+        brokenRules.UnionWith(rules.Where(rule => _fileConflicts.Contains((rule.Loser, rule.Winner))));
+
+        Suggestions = brokenRules
+            .Concat(GetPlayerChoices(rules))
+            // The player makes each choice separately
+            .GroupBy(rule => (rule.Winner, rule.Reason, Loser: rule.Reason == ModOrderReason.PlayerChoice ? rule.Loser : default(LoadoutItemGroupId?)))
             .Select(group => new ModOrderSuggestion(
                 group.Key.Winner,
                 GetName(group.Key.Winner),
                 group.Key.Reason,
-                group.Select(rule => new ModOrderChange(rule.Loser, GetName(rule.Loser), rule.Explanation, Describe(_conflicts[(rule.Loser, rule.Winner)]))).ToArray()
+                group.Select(rule => new ModOrderChange(rule.Loser, GetName(rule.Loser), rule.Explanation, DescribeConflicts(rule))).ToArray()
             ))
             .OrderBy(suggestion => suggestion.Reason)
             .ThenBy(suggestion => suggestion.WinnerName, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(suggestion => suggestion.Changes[0].LoserName, StringComparer.OrdinalIgnoreCase)
             .ToArray();
 
         var manualConflicts = conflicts.Where(conflict => conflict.ManualFix is not null).ToLookup(conflict => (conflict.Winner, conflict.Loser));
@@ -92,9 +109,11 @@ public sealed class ModOrderAdvice
     /// </summary>
     public ModOrderPreview GetPreview(IEnumerable<ModOrderSuggestion> acceptedSuggestions)
     {
-        var acceptedChanges = acceptedSuggestions
-            .SelectMany(suggestion => suggestion.Changes.Select(change => (suggestion.Winner, change.Loser)))
-            .ToHashSet();
+        var suggestions = acceptedSuggestions.ToArray();
+        var fileChanges = GetChanges(suggestions);
+
+        // The player can choose the winner of the other conflicts in the File Conflicts page
+        var acceptedChanges = GetChanges(suggestions.Where(suggestion => suggestion.Reason != ModOrderReason.PlayerChoice));
 
         var graph = new Graph(_mods.Length);
         foreach (var rule in _rules)
@@ -117,13 +136,45 @@ public sealed class ModOrderAdvice
         var newPositions = new int[order.Length];
         for (var i = 0; i < order.Length; i++) newPositions[order[i]] = i;
 
+        var filePreviews = _fileConflicts
+            .Where(conflict => fileChanges.Contains((conflict.Key.Loser, conflict.Key.Winner)))
+            .SelectMany(conflict => conflict.Select(row => (FileOrder: row.FileOrder!, Change: (conflict.Key.Loser, conflict.Key.Winner))))
+            .GroupBy(row => row.FileOrder, row => row.Change)
+            .Select(group => group.Key.GetPreview(group.Distinct().ToArray()))
+            .ToArray();
+
         return new ModOrderPreview(
             Order: order.Select(index => _mods[index].PriorityId).ToArray(),
             OtherChanges: conflictsToKeep
                 .Where(conflict => newPositions[conflict.Winner] < newPositions[conflict.Loser])
                 .Select(conflict => (NewWinnerName: _mods[conflict.Loser].Name, NewLoserName: _mods[conflict.Winner].Name))
-                .ToArray()
+                .Concat(filePreviews.SelectMany(preview => GetNames(preview.OtherChanges)))
+                .Distinct()
+                .ToArray(),
+            Renames: filePreviews.SelectMany(preview => preview.Renames).ToArray(),
+            Impossible: filePreviews.SelectMany(preview => GetNames(preview.Impossible)).ToArray()
         );
+
+        static HashSet<(LoadoutItemGroupId Winner, LoadoutItemGroupId Loser)> GetChanges(IEnumerable<ModOrderSuggestion> suggestions)
+            => suggestions.SelectMany(suggestion => suggestion.Changes.Select(change => (suggestion.Winner, change.Loser))).ToHashSet();
+
+        // Some of the mods may have no priority, like the external changes
+        IEnumerable<(string, string)> GetNames(IEnumerable<(LoadoutItemGroupId Winner, LoadoutItemGroupId Loser)> pairs)
+            => pairs
+                .Where(pair => _positions.ContainsKey(pair.Winner) && _positions.ContainsKey(pair.Loser))
+                .Select(pair => (GetName(pair.Winner), GetName(pair.Loser)));
+    }
+
+    /// <summary>
+    /// The conflicts without any rule that the app can change, but that the player can't change anywhere else.
+    /// </summary>
+    private IEnumerable<ModOrderRule> GetPlayerChoices(IEnumerable<ModOrderRule> rules)
+    {
+        var pairsWithRules = rules.SelectMany(rule => new[] { (rule.Winner, rule.Loser), (rule.Loser, rule.Winner) }).ToHashSet();
+        return _fileConflicts
+            .Where(conflict => !pairsWithRules.Contains(conflict.Key))
+            .Select(conflict => new ModOrderRule(conflict.Key.Loser, conflict.Key.Winner, ModOrderReason.PlayerChoice, Explanation: ""))
+            .Where(rule => !IsChoiceOfTheCurator(rule));
     }
 
     /// <summary>
@@ -152,7 +203,7 @@ public sealed class ModOrderAdvice
     /// </summary>
     private bool IsChoiceOfTheCurator(ModOrderRule rule)
     {
-        if (rule.Reason is not (ModOrderReason.SameModPage or ModOrderReason.Requirement or ModOrderReason.Hidden)) return false;
+        if (rule.Reason is not (ModOrderReason.SameModPage or ModOrderReason.Requirement or ModOrderReason.Hidden or ModOrderReason.PlayerChoice)) return false;
         var collection = _mods[_positions[rule.Winner]].ReadOnlyCollection;
         return collection is not null && collection == _mods[_positions[rule.Loser]].ReadOnlyCollection;
     }
@@ -176,6 +227,16 @@ public sealed class ModOrderAdvice
         => _conflicts.Contains((rule.Loser, rule.Winner)) && _positions[rule.Winner] < _positions[rule.Loser];
 
     private string GetName(LoadoutItemGroupId mod) => _mods[_positions[mod]].Name;
+
+    /// <summary>
+    /// What the wrong mod replaces.
+    /// </summary>
+    private string DescribeConflicts(ModOrderRule rule)
+    {
+        var pair = (rule.Loser, rule.Winner);
+        var orderConflicts = rule.Reason != ModOrderReason.PlayerChoice && IsBroken(rule) ? _conflicts[pair] : [];
+        return Describe(orderConflicts.Concat(_fileConflicts[pair]));
+    }
 
     private static string Describe(IEnumerable<ModOrderConflict> conflicts)
     {

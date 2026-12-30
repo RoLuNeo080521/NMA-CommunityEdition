@@ -126,5 +126,6 @@ public interface ILoadoutManager
     /// </summary>
     /// <param name="loadoutId">The loadout.</param>
     /// <param name="order">The items, the ones that win last. The ones that aren't in the list win over them.</param>
-    ValueTask SetFileConflictOrder(LoadoutId loadoutId, LoadoutItemGroupPriorityId[] order);
+    /// <param name="newPaths">New paths for some files, whose order depends on their names.</param>
+    ValueTask SetFileConflictOrder(LoadoutId loadoutId, LoadoutItemGroupPriorityId[] order, IEnumerable<(LoadoutItemWithTargetPathId File, GamePath NewPath)> newPaths);
 }

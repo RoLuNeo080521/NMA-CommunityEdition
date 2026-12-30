@@ -137,7 +137,7 @@ public class PluginOrderProviderTests(ITestOutputHelper helper) : ASkyrimPluginT
     private Task<ModOrderAdvice> GetAdvice(Loadout.ReadOnly loadout) => ServiceProvider.GetRequiredService<IModOrderAdvisor>().GetAdvice(loadout);
 
     private Task Apply(Loadout.ReadOnly loadout, ModOrderAdvice advice)
-        => ServiceProvider.GetRequiredService<IModOrderAdvisor>().Apply(loadout, advice.GetPreview(advice.Suggestions).Order);
+        => ServiceProvider.GetRequiredService<IModOrderAdvisor>().Apply(loadout, advice.GetPreview(advice.Suggestions));
 
     private async Task<string[]> GetPlugins(Loadout.ReadOnly loadout)
     {

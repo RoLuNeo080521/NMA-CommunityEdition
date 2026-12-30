@@ -164,7 +164,7 @@ public class ModOrderAdvisorTests(ITestOutputHelper helper) : ACyberpunkIsolated
         GetOrder().Should().Equal("Patch", "Base", "Unrelated");
 
         var advice = await Advisor.GetAdvice(loadout);
-        await Advisor.Apply(loadout, advice.GetPreview(advice.Suggestions).Order);
+        await Advisor.Apply(loadout, advice.GetPreview(advice.Suggestions));
         GetOrder().Should().Equal("Base", "Patch", "Unrelated");
         (await Advisor.GetAdvice(loadout)).Suggestions.Should().BeEmpty();
 

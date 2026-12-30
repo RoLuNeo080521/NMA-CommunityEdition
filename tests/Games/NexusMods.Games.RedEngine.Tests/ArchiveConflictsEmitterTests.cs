@@ -41,21 +41,6 @@ public class ArchiveConflictsEmitterTests(ITestOutputHelper helper) : AModConfli
     }
 
     [Fact]
-    public async Task ArchiveThatTheWrongModWins_IsANoteOfTheRecommendedOrder()
-    {
-        var loadout = await CreateLoadout();
-        var baseMod = await AddMod(loadout, "Base", ("archive/pc/mod/a.archive", CreateArchive((Mesh, "base"))));
-        var patch = await AddMod(loadout, "Patch", ("archive/pc/mod/b.archive", CreateArchive((Mesh, "patch"))));
-
-        var advice = await GetAdvice(loadout, winner: patch, loser: baseMod);
-
-        advice.Suggestions.Should().BeEmpty("the priority of the mods makes no difference");
-        var note = advice.Notes.Should().ContainSingle().Which;
-        (note.WinnerName, note.LoserName, note.Conflicts).Should().Be(("Patch", "Base", "1 resource"));
-        note.ManualFix.Should().Contain("rename the one of Patch in archive/pc/mod");
-    }
-
-    [Fact]
     public async Task ArchiveOfWolvenKit_HasItsResources()
     {
         var archive = await RedArchiveReader.ReadAsync(new MemoryStream(await ReadResource("moda.archive")), CancellationToken.None);
@@ -264,7 +249,7 @@ public class ArchiveConflictsEmitterTests(ITestOutputHelper helper) : AModConfli
     /// <summary>
     /// Creates an archive: a header of 40 bytes, the contents, then the index.
     /// </summary>
-    private static byte[] CreateArchive(params (string Path, string Content)[] resources)
+    internal static byte[] CreateArchive(params (string Path, string Content)[] resources)
     {
         var stream = new MemoryStream();
         using var writer = new BinaryWriter(stream);

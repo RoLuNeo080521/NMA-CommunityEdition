@@ -4,6 +4,7 @@ using NexusMods.Abstractions.Loadouts;
 using NexusMods.Abstractions.Loadouts.Synchronizers;
 using NexusMods.Abstractions.Loadouts.Synchronizers.Conflicts;
 using NexusMods.MnemonicDB.Abstractions;
+using NexusMods.Sdk.Games;
 using NexusMods.Sdk.Loadouts;
 
 namespace NexusMods.DataModel;
@@ -11,7 +12,7 @@ namespace NexusMods.DataModel;
 /// <inheritdoc/>
 internal sealed class ModOrderAdvisor(IConnection connection, ILoadoutManager loadoutManager, IEnumerable<IModOrderProvider> providers) : IModOrderAdvisor
 {
-    private readonly ConcurrentDictionary<LoadoutId, LoadoutItemGroupPriorityId[]> _previousOrders = new();
+    private readonly ConcurrentDictionary<LoadoutId, (LoadoutItemGroupPriorityId[] Order, ModFileRename[] Renames)> _previousOrders = new();
 
     public async Task<ModOrderAdvice> GetAdvice(LoadoutId loadoutId, CancellationToken cancellationToken)
     {
@@ -32,19 +33,32 @@ internal sealed class ModOrderAdvisor(IConnection connection, ILoadoutManager lo
         return await Task.Run(() => new ModOrderAdvice(mods, infos), cancellationToken);
     }
 
-    public async Task Apply(LoadoutId loadoutId, LoadoutItemGroupPriorityId[] order)
+    public async Task Apply(LoadoutId loadoutId, ModOrderPreview preview)
     {
-        var previousOrder = GetPriorities(connection.Db, loadoutId).Select(priority => priority.LoadoutItemGroupPriorityId).ToArray();
-        await loadoutManager.SetFileConflictOrder(loadoutId, order);
-        _previousOrders[loadoutId] = previousOrder;
+        var db = connection.Db;
+        var previousOrder = GetPriorities(db, loadoutId).Select(priority => priority.LoadoutItemGroupPriorityId).ToArray();
+
+        // The player may have removed a mod in the meantime
+        var renames = preview.Renames.Where(rename => HasPath(db, rename.File, rename.CurrentPath)).ToArray();
+        await loadoutManager.SetFileConflictOrder(loadoutId, preview.Order, renames.Select(rename => (rename.File, rename.NewPath)));
+        _previousOrders[loadoutId] = (previousOrder, renames);
     }
 
     public bool CanUndo(LoadoutId loadoutId) => _previousOrders.ContainsKey(loadoutId);
 
     public async Task Undo(LoadoutId loadoutId)
     {
-        if (!_previousOrders.TryRemove(loadoutId, out var previousOrder)) return;
-        await loadoutManager.SetFileConflictOrder(loadoutId, previousOrder);
+        if (!_previousOrders.TryRemove(loadoutId, out var previous)) return;
+
+        var db = connection.Db;
+        var renames = previous.Renames.Where(rename => HasPath(db, rename.File, rename.NewPath));
+        await loadoutManager.SetFileConflictOrder(loadoutId, previous.Order, renames.Select(rename => (rename.File, rename.CurrentPath)));
+    }
+
+    private static bool HasPath(IDb db, LoadoutItemWithTargetPathId id, GamePath path)
+    {
+        var file = LoadoutItemWithTargetPath.Load(db, id);
+        return file.IsValid() && file.TargetPath == path;
     }
 
     private static IEnumerable<LoadoutItemGroupPriority.ReadOnly> GetPriorities(IDb db, LoadoutId loadoutId)

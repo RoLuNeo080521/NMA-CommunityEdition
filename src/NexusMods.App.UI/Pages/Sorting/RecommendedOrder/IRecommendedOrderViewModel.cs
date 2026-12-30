@@ -26,10 +26,20 @@ public interface IRecommendedOrderViewModel : IViewModelInterface
     /// </summary>
     IReadOnlyBindableReactiveProperty<string> Consequences { get; }
 
+    /// <summary>
+    /// Whether <see cref="Consequences"/> can become longer, with the names of files.
+    /// </summary>
+    bool CanRenameFiles { get; }
+
     IReadOnlyBindableReactiveProperty<string> ToggleAllText { get; }
 
     /// <summary>
-    /// Accepts all the suggestions, or none if they all are.
+    /// Whether there is something to accept with <see cref="ToggleAllCommand"/>.
+    /// </summary>
+    bool HasRecommendations { get; }
+
+    /// <summary>
+    /// Accepts all the recommended suggestions, or none if they all are.
     /// </summary>
     ReactiveCommand<Unit> ToggleAllCommand { get; }
 }
@@ -55,15 +65,20 @@ public class RecommendedOrderItem
 
     public BindableReactiveProperty<bool> IsAccepted { get; }
 
+    /// <summary>
+    /// Whether there is a reason to accept the suggestion.
+    /// </summary>
+    public bool IsRecommended => Suggestion.Reason != ModOrderReason.PlayerChoice;
+
     public RecommendedOrderItem(ModOrderSuggestion suggestion)
     {
         Suggestion = suggestion;
         Changes = suggestion.Changes
-            .Select(change => $"Should win over {change.LoserName}{(change.Conflicts.Length == 0 ? "" : $" ({change.Conflicts})")}. {change.Explanation}")
+            .Select(change => $"{(IsRecommended ? "Should" : "Can")} win over {change.LoserName}{(change.Conflicts.Length == 0 ? "" : $" ({change.Conflicts})")}. {change.Explanation}".TrimEnd())
             .ToArray();
 
-        // The player may as well not need these mods anymore: nothing tells which one is right
-        IsAccepted = new BindableReactiveProperty<bool>(suggestion.Reason != ModOrderReason.Hidden);
+        // The player may as well not need the hidden mods anymore: nothing tells which one is right
+        IsAccepted = new BindableReactiveProperty<bool>(IsRecommended && suggestion.Reason != ModOrderReason.Hidden);
     }
 }
 
